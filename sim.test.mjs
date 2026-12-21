@@ -1,0 +1,171 @@
+﻿import test from 'node:test'
+import assert from 'node:assert/strict'
+import {newGame,cap,queue,risk,act,tick,day,tasksFor,LIMIT,available,elders,old,portalPool,slots,recipes,missing,ending,income} from './sim.mjs'
+import {restore} from './save.mjs'
+
+function fresh(){
+ const s=newGame(()=>.15)
+ act(s,'start',0)
+ return s
+}
+function advance(s,seconds,roll=.99){
+ for(let i=0;i<Math.round(seconds*20);i++)tick(s,.05,()=>{},()=>roll)
+}
+test('旧战役默认关闭自动补充，启用后存档保留各项设置',()=>{
+ const s=fresh()
+ for(const k of ['autoMine','autoCamp','autoPortal','campTarget','portalKeep','dispatchWait'])delete s[k]
+ const state=restore(JSON.stringify(s))
+ for(const k of ['autoMine','autoCamp','autoPortal']){
+  assert.equal(state[k],false);act(state,k)
+ }
+ act(state,'campTarget',1);act(state,'portalKeep',1)
+ assert.deepEqual(restore(JSON.stringify(state)),state)
+})
+test('矿坑优先补位，兵营保留劳力，全撤关闭对应自动补充',()=>{
+ const s=fresh()
+ act(s,'return',1);act(s,'return',2)
+ act(s,'autoMine');act(s,'autoCamp');act(s,'campTarget',8)
+ advance(s,2.2)
+ assert.equal(queue(s,1).length,3);assert.equal(queue(s,2).length,5)
+ assert.equal(available(s).length,2)
+ advance(s,1.1)
+ assert.equal(queue(s,1).length,3)
+ act(s,'return',2);advance(s,1.5)
+ assert.equal(queue(s,2).length,0);assert(!s.autoCamp)
+ act(s,'return',1);advance(s,2)
+ assert(!queue(s,1).length);assert(!s.autoMine)
+})
+test('自动传送只用空闲成年体，不抽取在岗、保护和眩晕成员，遵循来源开关',()=>{
+ const s=fresh()
+ const [a,b]=available(s)
+ act(s,'protect',a.id);b.stun=6
+ act(s,'source',1);act(s,'source',2);act(s,'autoPortal')
+ advance(s,.1)
+ assert.equal(s.stats.export,2);assert(s.tasks[1].done)
+ assert.equal(queue(s,1).length,3);assert.equal(queue(s,2).length,1)
+ assert(s.people.includes(a)&&s.people.includes(b));assert.equal(available(s).length,2)
+ act(s,'source',0);advance(s,4)
+ assert.equal(s.stats.orders,1)
+})
+test('自动交付跨天继续、暴走暂停、造神期间不消耗最后三人',()=>{
+ const s=fresh()
+ act(s,'autoPortal');act(s,'portalKeep',-2)
+ s.time=59.95;s.tasks.forEach(t=>t.done=true)
+ advance(s,.05);assert.equal(day(s),2);assert.equal(s.stats.orders,1)
+ s.heat=95;advance(s,.2);assert.equal(s.stats.orders,1)
+ const r=fresh();r.people=available(r).slice(0,3);r.ritual=9
+ act(r,'autoPortal');act(r,'portalKeep',-2);advance(r,1)
+ assert.equal(r.people.length,3);assert.equal(r.stats.orders,0)
+})
+test('没有孢子和人口时保底复活，关闭孵化也生效，满员停孵',()=>{
+ const s=fresh()
+ s.people=[];s.spores=0;act(s,'auto')
+ advance(s,7.95);assert.equal(s.people.length,0)
+ advance(s,.05);assert.equal(s.people.length,1);assert(!old(s.people[0]))
+ act(s,'auto');s.spores=60;advance(s,80);assert.equal(s.people.length,cap(s))
+ act(s,'upgrade',0);advance(s,4);assert.equal(s.people.length,17)
+})
+test('加班提高收益和风险，只有矿位内的矿工产金',()=>{
+ const s=fresh()
+ act(s,'mine',3);advance(s,2)
+ assert.equal(s.gold,126);assert.equal(queue(s,1)[3].work,0)
+ const p=queue(s,1)[0],r=risk(s,p)
+ act(s,'over');assert.equal(risk(s,p),r*4)
+ assert(income(s,p)>3)
+ advance(s,.05,0);assert.equal(s.genes[0],3);assert.equal(s.spores,14)
+})
+test('兵营插队、画饼、暴走、传送分流和敲锣',()=>{
+ const s=fresh()
+ s.heat=68;advance(s,.1);assert.equal(queue(s,2).length,2)
+ act(s,'pie');s.heat=75;advance(s,4);assert.equal(queue(s,2).length,2)
+ s.heat=91;advance(s,.1);assert(s.rush);assert.equal(queue(s,4).length,12)
+ act(s,'deliver',10);assert.equal(queue(s,4).length,9);assert.equal(s.genes[2],3)
+ act(s,'gong');assert(!s.rush);assert(s.people.every(p=>p.stun===5&&p.job===0))
+ advance(s,6);assert.equal(s.genes[3],0)
+})
+test('自然老死降狂热，荣耀献祭产出信仰，成年体暴走不能刷信仰',()=>{
+ const s=fresh();s.people[0].age=124.99
+ advance(s,.05);assert(s.heat<24)
+ act(s,'offer');advance(s,2)
+ assert.equal(s.genes[3],2);assert.equal(s.spores,14)
+ s.heat=99;advance(s,2)
+ assert.equal(s.genes[3],2);assert.equal(s.stats.panic,1)
+})
+test('老体信仰奖励与虔诚、满级祭坛叠加',()=>{
+ for(const [level,trait,expected] of [[1,0,2],[2,3,3],[3,0,3],[3,3,4]]){
+  const s=fresh()
+  s.levels[4]=level;elders(s)[0].trait=trait
+  act(s,'offer');advance(s,2)
+  assert.equal(s.genes[3],expected)
+ }
+})
+test('旧档无老体可祈福，金币不足不扣费，刷新不重置，次日恢复',()=>{
+ const oldSave=fresh();delete oldSave.prayedDay
+ let s=restore(JSON.stringify(oldSave))
+ s.people=s.people.filter(p=>!old(p));s.gold=39
+ act(s,'pray');assert.equal(s.gold,39);assert.equal(s.genes[3],0)
+ s.gold=80;act(s,'pray')
+ s=restore(JSON.stringify(s));act(s,'pray')
+ assert.equal(s.gold,40);assert.equal(s.genes[3],2)
+ s.time=59.95;advance(s,.05);act(s,'pray')
+ assert.equal(s.genes[3],4);assert.equal(s.gold,0)
+})
+test('研究树检查全部前置、资源阈值和重复点击',()=>{
+ const s=fresh();s.gold=10000;s.genes=[100,100,100,100]
+ act(s,'craft',10);assert(!s.tech[10]);assert.equal(s.gold,10000)
+ act(s,'craft',0);act(s,'craft',8);assert(!s.tech[8])
+ for(const i of [2,4,8,1,6,9])act(s,'craft',i)
+ s.gold=1200;s.genes=[28,30,24,17];act(s,'craft',10)
+ assert(!s.tech[10]);assert.equal(s.gold,1200)
+ s.genes[3]++;act(s,'craft',10);act(s,'craft',10)
+ assert(s.tech[10]);assert.equal(s.gold,0);assert.deepEqual(s.genes,[0,0,0,0])
+})
+test('三份每日委托，保护在岗者、拒绝重复/过期、读档恢复进度',()=>{
+ let s=fresh()
+ act(s,'mine',3);act(s,'deliver',10)
+ assert.equal(queue(s,1).length,6);assert.equal(s.stats.orders,1)
+ s=restore(JSON.stringify(s))
+ act(s,'deliver',10);assert.equal(s.stats.export,3)
+ act(s,'deliver',11);assert.equal(s.stats.export,3)
+ s.time=59.95;advance(s,.05)
+ assert.equal(day(s),2);assert.equal(s.tasks.length,3);assert(s.tasks.every(t=>!t.done))
+ act(s,'deliver',10);assert.equal(s.stats.export,3)
+ assert.equal(new Set(Array.from({length:33},(_,i)=>tasksFor(i+1)).flat().map(t=>t.id)).size,99)
+ assert.throws(()=>restore('{}'));assert.throws(()=>restore('{'))
+})
+test('第 33 天最后一刻完成算成功，超时失败，结局锁定',()=>{
+ for(const ok of [true,false]){
+  const s=fresh()
+  s.time=LIMIT-.05;s.ritual=ok?.05:.1;s.tasks=tasksFor(33)
+  advance(s,.05);assert.equal(s.won,ok);assert.equal(s.lost,!ok)
+  const final=JSON.stringify(s);act(s,'pie');advance(s,1);assert.equal(JSON.stringify(s),final)
+ }
+})
+test('仪式暴走暂停，族人不足时暂停，保护对象不被自动献祭',()=>{
+ const s=fresh();const p=elders(s)[0];act(s,'protect',p.id)
+ s.autoOffer=true;p.age=120;s.ritual=10;s.heat=99;advance(s,.5)
+ assert.equal(s.ritual,10);assert.equal(p.job,0)
+ act(s,'gong');s.people=s.people.slice(0,2);advance(s,1);assert.equal(s.ritual,10)
+})
+test('从初始资源正常经营，完成研究与仪式',t=>{
+ const s=fresh()
+ let seed=99
+ const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+ act(s,'gate');act(s,'autoOffer');act(s,'war',3)
+ for(let step=0;step<LIMIT*20&&!ending(s);step++){
+  if(s.event>=0)act(s,'choose',1)
+  if(step%20===0){
+   if(s.heat>65&&!s.gong)act(s,'gong')
+   else if(s.heat>70&&!s.pie)act(s,'pie')
+   if(s.level<3&&s.gold>=160)act(s,'upgrade',0)
+   if(queue(s,1).length<slots(s)&&available(s).length>1)act(s,'mine')
+   if(s.genes[1]<30&&!queue(s,2).length&&available(s).length>4&&s.heat<55)act(s,'fight')
+   for(const task of s.tasks)if(!task.done&&portalPool(s).length>=task.count+4&&s.genes[2]<24)act(s,'deliver',task.id)
+   for(const j of [0,1,2,4,6,8,9,10])if(!s.tech[j]&&!missing(s,j).length)act(s,'craft',j)
+   if(s.tech[10]&&elders(s).length&&!s.ritual)act(s,'god')
+  }
+  tick(s,.05,()=>{},random)
+ }
+ t.diagnostic('第 '+day(s)+' 天，研究 '+s.tech.filter(Boolean).length+'/'+recipes.length+'，完成 '+s.stats.orders+' 单')
+ assert(s.won)
+})

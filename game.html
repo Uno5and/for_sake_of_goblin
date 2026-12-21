@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>为了哥布林！ · For sake of Goblin!</title>
+<style>/*STYLE*/</style>
+<body>
+<canvas></canvas><div class="shade"></div>
+<header>
+<div class="brand"><i data-icon="face"></i><div>为了哥布林！<small>For sake of Goblin!</small></div></div>
+<div class="date"><strong id="day"></strong><small id="hour"></small><div class="bar"><div id="sun"></div></div></div>
+<div class="stats">
+<div title="金币与每秒矿坑收入"><i data-icon="coin"></i><div><b id="gold"></b><small id="income"></small></div></div>
+<div title="孢子与下一批孵化时间"><i data-icon="spore"></i><div><b id="spores"></b><small id="hatch"></small></div></div>
+<button data-page="2" title="人口统计"><i data-icon="face"></i><div><b id="pop"></b><small id="idle"></small></div></button>
+<div class="heat" title="65% 开始插队，超过 90% 暴走"><i data-icon="fire"></i><div><b id="percent"></b><span id="tier"></span><div class="bar"><div id="meter"></div></div></div></div>
+</div>
+<div class="controls"><button id="pause" title="暂停 / 继续 (空格)"></button><button id="speed" title="切换时间速度">1×</button><button id="sound" title="音效"></button><button id="home" title="重置镜头">⌂</button></div>
+</header>
+<aside id="mixer" hidden>
+ <label>音乐<input type="range" id="music" min="0" max="100"></label>
+ <label>音效<input type="range" id="effects" min="0" max="100"></label>
+ <button id="mute"></button>
+</aside>
+<div class="bookDock">
+<button class="quest" data-page="0" title="萨满之书 (B)"><i data-icon="book"></i><div>萨满之书<small id="task"></small></div></button>
+<button id="journal" data-page="3"></button>
+</div>
+<div id="tags"></div><div id="notice" role="status"></div><div id="danger"></div>
+<footer>
+<div class="lab" id="lab"></div>
+<div class="actions">
+<button data-action="pie" id="pie" title="消耗 15 金币，阻止插队 12 秒"><i data-icon="pie"></i><div>画大饼<small id="pieInfo"></small></div><kbd>Q</kbd></button>
+<button data-action="gong" id="gong" title="降低 38 狂热并震晕奔跑者 5 秒"><i data-icon="gong"></i><div>敲铜锣<small id="gongInfo"></small></div><kbd>E</kbd></button>
+</div>
+</footer>
+<section id="panel" hidden></section><div id="paused" hidden>已暂停</div>
+<div id="veil" hidden><article id="book" role="dialog" aria-label="萨满之书"></article></div>
+<script type="module">/*CODE*/</script>
+</body></html>

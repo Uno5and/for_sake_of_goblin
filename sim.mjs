@@ -1,0 +1,259 @@
+import {DAY,LIMIT,RITUAL,day,sites,recipes,missing,old,life,cap,slots,price,queue,available,elders,
+ risk,income,portalPool,payment,record,tasksFor,wars,hatchTime,nameOf,events,prayer,offeringFaith} from './campaign.mjs'
+export * from './campaign.mjs'
+
+export const automationDefaults={
+ autoMine:false,autoCamp:false,autoPortal:false,campTarget:1,portalKeep:2,dispatchWait:0
+}
+export function newGame(random=Math.random){
+ const s={...automationDefaults,version:2,gold:120,spores:8,heat:32,level:1,levels:[1,1,1,1,1],people:[],next:0,time:0,hatch:0,rescue:0,
+ genes:[0,0,0,0],tech:recipes.map(()=>false),rush:false,gong:0,pie:0,over:0,gate:false,
+ battle:7,raid:0,altar:0,won:false,lost:false,ritual:0,rest:0,war:1,limit:6,reserve:2,auto:true,
+ target:16,autoOffer:false,prayedDay:0,sources:[true,false,false,false,true],tasks:tasksFor(1),
+ stats:{born:0,sent:0,mined:0,flat:0,blast:0,offer:0,shame:0,orders:0,export:0,coins:0,stampede:0,stopped:0,panic:0},
+ log:[],event:-1,nextEvent:95,lastEvent:-1,started:false,hard:false}
+ for(let i=0;i<12;i++){
+  const p=spawn(s,i<2?94:random()*50,random)
+  if(i<2)p.mature=90
+  if(i>=2&&i<5)p.job=1
+  if(i===5)p.job=2
+ }
+ record(s,'萨满上任。前任的去向无人愿意透露。')
+ return s
+}
+function spawn(s,age,random){
+ const id=++s.next,trait=Math.floor(random()*8)%8
+ const p={id,age,trait,mature:90+(trait===2?25:0)+(s.tech[8]?20:0),job:0,order:id,work:0,earn:0,earned:0,stun:0,travel:0,safe:false}
+ s.people.push(p)
+ return p
+}
+function assign(s,p,j,front=false){
+ p.job=j;p.travel=1.6;p.order=(front?-1:1)*(++s.next)
+}
+function remove(s,p){s.people.splice(s.people.indexOf(p),1)}
+function heat(s,n){s.heat=Math.max(0,Math.min(100,s.heat+n*(s.hard&&n>0?1.2:1)))}
+export const ending=s=>s.won||s.lost
+export const candidate=s=>elders(s).find(p=>p.trait===7)||elders(s)[0]
+export const canRush=s=>s.heat>=65&&!s.gate&&!s.pie&&!s.rush
+function deliver(s,t,list,fx,automatic=false){
+ const gold=payment(s,t,list)
+ list.forEach(p=>{remove(s,p);fx('export',p)})
+ s.gold+=gold;s.genes[2]+=t.reward;t.done=true
+ s.stats.export+=t.count;s.stats.orders++;s.stats.coins+=gold
+ const msg=(automatic?'自动交付 · ':'')+t.title+' · 金币 +'+gold+'，交易 +'+t.reward
+ record(s,msg);fx('delivery',3)
+ return msg
+}
+
+// Run after departures. Workers on their way to a post already count toward its target.
+function replenish(s,dt,fx){
+ if(!s.autoMine&&!s.autoCamp&&!s.autoPortal)return
+ s.dispatchWait=Math.max(0,s.dispatchWait-dt)
+ if(s.rush||s.heat>90||s.dispatchWait>0)return
+ s.dispatchWait=1
+ const idle=available(s).filter(p=>!p.travel&&!p.work)
+ function fill(job,target,keep){
+  const shortage=Math.max(0,target-queue(s,job).length)
+  const count=Math.min(shortage,Math.max(0,idle.length-keep))
+  if(!count)return
+  for(const p of idle.splice(0,count))assign(s,p,job)
+  if(job===1)s.stats.sent+=count
+  fx('refill',job)
+ }
+ if(s.autoMine&&!s.rest)fill(1,slots(s),0)
+ if(s.autoCamp)fill(2,s.campTarget,s.reserve)
+ if(!s.autoPortal||!s.sources[0])return
+ const task=s.tasks.find(t=>!t.done&&idle.length-t.count>=s.portalKeep&&(!s.ritual||s.people.length-t.count>=3))
+ if(task){
+  deliver(s,task,idle.slice(0,task.count),fx,true)
+  s.dispatchWait=3
+ }
+}
+function choose(s,n){
+ const i=s.event
+ if(i<0)return
+ if(i===0){
+  if(n){s.over=12;heat(s,24)}
+  else {s.rest=10;heat(s,-20)}
+ }
+ if(i===1){if(!n)s.spores+=4;heat(s,n?-12:10)}
+ if(i===2){
+  if(!n&&s.gold<60)return '还差 '+(60-s.gold)+' 金币'
+  if(n)heat(s,-6)
+  else {s.gold-=60;s.genes[3]+=2}
+ }
+ if(i===3){
+  if(n)s.gold+=80
+  else {s.genes[0]+=2;heat(s,12)}
+ }
+ record(s,events[i][0]+' · '+events[i][2+n])
+ s.event=-1
+}
+export function act(s,key,n=1,fx=()=>{}){
+ if(ending(s))return
+ if(s.event>=0)return key==='choose'?choose(s,n):'请先裁决部落事件'
+ const free=available(s)
+ switch(key){
+ case 'start':s.started=true;s.hard=!!n;break
+ case 'upgrade':{
+  if(s.levels[n]>=(n===0?5:3))return '已满级'
+  if(s.gold<price(s,n))return '金币不足'
+  s.gold-=price(s,n);s.levels[n]++
+  if(n===0){s.level++;s.target+=4}
+  fx('upgrade',n);return sites[n][0]+' 升至 '+s.levels[n]+' 级'}
+ case 'auto':case 'gate':case 'autoOffer':case 'autoMine':case 'autoCamp':case 'autoPortal':
+  s[key]=!s[key];break
+ case 'campTarget':case 'portalKeep':
+  s[key]=Math.max(key==='campTarget'?1:0,Math.min(cap(s),s[key]+n));break
+ case 'target':case 'limit':case 'reserve':
+  s[key]=Math.max(key==='target'?1:0,Math.min(cap(s),s[key]+n));break
+ case 'source':s.sources[n]=!s.sources[n];break
+ case 'war':s.war=n;break
+ case 'mine':case 'fight':case 'offer':{
+  const list=key==='offer'?elders(s).filter(p=>!p.safe):free
+  if(!list.length)return key==='offer'?'暂无未保护的空闲老体':'暂无可调派成年体'
+  const selected=list.slice(0,n)
+  selected.forEach(p=>assign(s,p,{mine:1,fight:2,offer:4}[key]))
+  if(key==='mine')s.stats.sent+=selected.length
+  return '已调派 '+selected.length+' 只'}
+ case 'return':
+  if(n===1)s.autoMine=false
+  if(n===2)s.autoCamp=false
+  queue(s,n).forEach(p=>assign(s,p,0));break
+ case 'rest':case 'protect':case 'worker':case 'soldier':{
+  const p=s.people.find(p=>p.id===n)
+  if(!p||p.stun||p.job===4)return '当前无法调派'
+  if(key==='protect'){p.safe=!p.safe;if(p.safe)assign(s,p,0);break}
+  if(key==='rest'){assign(s,p,0);break}
+  if(old(p)||p.safe)return '仅可调派未保护的成年体'
+  if(key==='worker')s.stats.sent++
+  assign(s,p,key==='worker'?1:2);break}
+ case 'over':
+  if(s.over||s.rest)return '当前无法加班'
+  if(!queue(s,1).length)return '先派人挖矿'
+  s.over=12;heat(s,24);fx('over',1);break
+ case 'deliver':{
+  const t=s.tasks.find(t=>t.id===n)
+  if(!t||t.done)return '委托已过期或已完成'
+  const list=portalPool(s).slice(0,t.count)
+  if(list.length<t.count)return '可传送成年体不足'
+  return deliver(s,t,list,fx)}
+ case 'gong':
+  if(s.gong)return '铜锣冷却中'
+  if(s.rush)s.stats.stopped++
+  s.gong=20;heat(s,-38);s.rush=false
+  for(const p of s.people)if(p.job===4||p.travel>0){assign(s,p,0);p.stun=5;p.travel=0}
+  fx('gong',5);return '下班铃响！奔跑者眩晕 5 秒'
+ case 'pie':
+  if(s.pie)return '还在消化上一个饼'
+  if(s.gold<15)return '画饼也得有 15 金币'
+  s.gold-=15;s.pie=12;heat(s,s.tech[7]?-32:-22);fx('pie',4);return '“明年人人都能当矿长！”'
+ case 'pray':{
+  if(s.prayedDay===day(s))return '今日已祈福'
+  if(s.gold<prayer.gold)return '还差 '+(prayer.gold-s.gold)+' 金币'
+  s.prayedDay=day(s);s.gold-=prayer.gold;s.genes[3]+=prayer.faith
+  const msg='部落祈福 · 信仰 +'+prayer.faith
+  record(s,msg);fx('pray',4);return msg}
+ case 'craft':{
+  const [name,cost,g]=recipes[n]
+  if(s.tech[n])return
+  const need=missing(s,n)
+  if(need.length)return '还缺 '+need.join('、')
+  s.gold-=g;cost.forEach((v,i)=>s.genes[i]-=v);s.tech[n]=true
+  record(s,'解锁了'+name)
+  return '合成成功 · '+name}
+ case 'god':{
+  const p=candidate(s)
+  if(s.ritual||!s.tech[10]||s.gold<200||!p)return '需要禁忌基因、200 金币和 1 只空闲老体'
+  s.gold-=200;remove(s,p);s.ritual=p.trait===7?15:RITUAL
+  record(s,nameOf(p)+' 登上了神座。');fx('sacrifice',p);return '仪式开始，维持至少 3 人并阻止暴走'}
+ }
+}
+
+export function tick(s,dt,fx=()=>{},random=Math.random){
+ if(ending(s)||s.event>=0)return
+ const before=day(s)
+ s.time=Math.min(LIMIT,Math.round((s.time+dt)*1e6)/1e6)
+ if(s.ritual){
+  if(!s.rush&&s.heat<=90&&s.people.length>=3){
+   s.ritual=Math.max(0,s.ritual-dt)
+   heat(s,dt*1.4)
+   if(s.ritual<1e-6){s.won=true;s.ritual=0;fx('god',4);return}
+  }
+ }
+ if(s.time>=LIMIT){s.lost=true;fx('lost',4);return}
+ if(day(s)!==before){
+  s.tasks=tasksFor(day(s));record(s,'传送门挂出了三份新委托。');fx('dawn',3)
+ }
+ if(s.time>=s.nextEvent&&!s.ritual&&s.time<LIMIT-45){
+  s.event=(s.lastEvent+1+Math.floor(random()*(events.length-1)))%events.length
+  s.lastEvent=s.event;s.nextEvent=s.time+60+Math.floor(random()*60)
+  fx('event',s.event);return
+ }
+ for(const k of ['gong','over','pie','raid','battle','altar','rest'])s[k]=Math.max(0,s[k]-dt)
+ function birth(){s.stats.born++;fx('birth',spawn(s,0,random))}
+ if(!s.people.length){
+  s.rescue+=dt
+  if(s.rescue>=8-1e-6){birth();s.rescue=0}
+ }else s.rescue=0
+ if(s.auto&&s.spores&&s.people.length<Math.min(cap(s),s.target)){
+  s.hatch+=dt/hatchTime(s)
+  if(s.hatch>=1-1e-6){
+   s.hatch=0
+   const count=Math.min(Math.ceil(s.level/2),s.target-s.people.length,cap(s)-s.people.length,s.spores)
+   for(let i=0;i<count;i++){s.spores--;birth()}
+  }
+ }
+ if(s.heat>90&&!s.rush){s.rush=true;s.stats.stampede++;fx('rush',4);record(s,'全员奔赴祭坛，萨满请敲锣！')}
+ if(s.rush&&s.heat<=70)s.rush=false
+ if(s.rush){
+  for(const p of s.people)if(p.job!==4&&!p.stun&&!p.safe&&p.trait!==4)assign(s,p,4)
+ }else{
+  if(s.autoOffer)for(const p of elders(s))if(!p.safe&&life(p)<=9)assign(s,p,4)
+  if(canRush(s)&&!s.raid&&queue(s,2).length<s.limit){
+   const pool=[...available(s),...queue(s,1)]
+   const p=pool.find(p=>p.trait!==4)
+   if(p&&pool.length>s.reserve){assign(s,p,2,true);s.raid=3;fx('cut',p)}
+  }
+ }
+ const miners=queue(s,1).slice(0,slots(s)),fighter=queue(s,2)[0],offering=queue(s,4)[0]
+ function death(p,type,desc){
+  remove(s,p);s.stats[type]++;record(s,nameOf(p)+' '+desc);fx(type==='offer'||type==='panic'?'sacrifice':type,p)
+ }
+ for(const p of [...s.people]){
+  p.age+=dt;p.stun=Math.max(0,p.stun-dt);p.travel=Math.max(0,p.travel-dt)
+  if(life(p)<=0){heat(s,-9);death(p,'shame','竟然寿终正寝。狂热 −9');continue}
+  if(old(p)&&p.job!==0&&p.job!==4)assign(s,p,0)
+  if(!p.job||s.rest)p.work=Math.max(0,p.work-dt*2)
+  if(p.stun||p.travel)continue
+  const bonus=s.heat>=80?1:0
+  if(miners.includes(p)&&p.job===1&&!s.rest){
+   p.work+=dt*(s.tech[5]?.5:1)*(s.heat>=40?1.2:1)
+   p.earn+=dt*income(s,p);heat(s,dt*.095)
+   const coins=Math.floor(p.earn)
+   if(coins){p.earn-=coins;s.gold+=coins;p.earned+=coins;s.stats.mined+=coins}
+   if(random()<dt*risk(s,p)){
+    s.genes[0]+=1+bonus;s.spores+=2+Number(s.tech[4]);heat(s,2)
+    death(p,'flat','被压成了工牌。劳动 +'+(1+bonus))
+   }
+  }else if(p===fighter&&p.job===2&&!s.battle){
+   s.battle=3-.5*(s.levels[2]-1)
+   const [,chance,reward,delta]=wars[s.war]
+   if(random()*100<chance){
+    const gain=reward+bonus+Number(s.tech[6])+Number(p.trait===1)
+    s.genes[1]+=gain;s.spores+=1+Number(s.tech[4]);heat(s,delta)
+    death(p,'blast','壮烈下班。战斗 +'+gain)
+   }else {assign(s,p,0);fx('survive',p)}
+  }else if(p===offering&&p.job===4&&!s.altar){
+   s.altar=s.rush?.85:1.4
+   if(old(p)){
+    const gain=offeringFaith(s,p)
+    s.genes[3]+=gain;s.spores+=(s.tech[1]?9:6)+s.levels[4]-1;heat(s,6)
+    death(p,'offer','获得无上荣耀。信仰 +'+gain)
+   }else{
+    heat(s,-3);s.spores+=Number(s.tech[9]);death(p,'panic','抢跑献祭。神拒绝签收。')
+   }
+  }
+ }
+ replenish(s,dt,fx)
+}

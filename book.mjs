@@ -1,0 +1,40 @@
+import {day,LIMIT,milestones,events,old,queue,life,available,cap,traits,nameOf,genes} from './sim.mjs'
+import {openButton,actButton} from './panels.mjs'
+const pair=(a,b)=>'<div class="pair"><span>'+a+'</span><strong>'+b+'</strong></div>'
+const art=(n,caption)=>'<div class="print"><div class="art frame'+n+'"></div></div><div class="caption">◆　'+caption+'　◆</div>'
+const heading=(label,title)=>'<div class="folio">◆　'+label+'　◆</div><h1>'+title+'</h1>'
+const choice=(a,t)=>'<button class="primary" data-story="'+a+'">'+t+'</button>'
+const page=(i,t)=>'<button data-page="'+i+'">'+t+'</button>'
+const spread=(left,right)=>'<div class="leaf">'+left+'</div><div class="leaf">'+right+'</div>'
+export function bookHTML(pageId,s,stored){
+ const stats=s.stats
+ const summary=pair('部落存续','第 '+day(s)+' 天')+pair('孵化成年体',stats.born)+pair('传送委托',stats.orders+' 单 · '+stats.export+' 人')+pair('矿坑总收入',stats.mined)+pair('传送总收入',stats.coins)+pair('矿难 / 战死',stats.flat+' / '+stats.blast)+pair('荣耀献祭 / 自然老死',stats.offer+' / '+stats.shame)+pair('暴走 / 成功镇压',stats.stampede+' / '+stats.stopped)+pair('暴走献祭',stats.panic)
+ if(pageId==='intro')return spread(art(0,'考古日志 · 最后一页'),heading('序章　遗址深处','为了哥布林！')+'<div class="english">For sake of Goblin!</div><p>我是一名考古学家。那天，岩壁后方露出一道缝隙。尽头是一座废弃的祭坛，石台上的书竟没有沾上一粒灰。</p><p>封皮上有四个字，我确定自己从没学过这种文字，却偏偏认得它。</p><blockquote>「萨满之书」</blockquote><div class="choices">'+choice('touch','触碰那本书　➜')+actButton('start','跳过序章',0)+'</div>')
+ if(pageId==='arrival')return spread(art(1,'部落历 · 第一天'),heading('第一卷　误认','“萨满回来了！”')+'<p>指尖碰到封印，脚下的石板消失了。再睁眼时，数十只哥布林跪在我面前，递来一根比我还高的骨杖。</p><p>我刚想解释，书页自己翻开了。</p><blockquote>三十三日之内，培育哥布林之神。若神不至，便拿萨满献祭。</blockquote><p>先点矿坑调派，再把年迈的族人送到祭坛。按 B 查阅萨满之书。</p><div class="choices">'+actButton('start','接过骨杖',0,false,'primary')+actButton('start','苦难 · 狂热增幅 +20%',1)+'</div>')
+ if(pageId==='end')return spread(art(s.won?2:3,s.won?'神降 · 归途':'血月 · 第三十三夜'),heading('终章 · '+(s.won?'造神成功':'造神失败'),s.won?'神的第一口呼吸':'最后一份祭品')+(s.won?'<p>哥布林之神从石台上站起。族人欢呼着迎了上去。神俯下身，轻轻吹灭了祭坛的火。</p><p>连同所有屋舍、山谷和整个部落。</p><p>我倒在现世那座废弃的祭坛前。录音笔只过去了一秒。回放里，成百上千个声音在喊：“为了哥布林！”</p>':'<p>第三十三天的最后一缕光熄灭了。祭坛空空如也。</p><p>“书上说，得有一位神，或者一位萨满。”酋长仔细念了两遍，向我郑重地道了谢。</p><p>哥布林们杀死了我。那本书合上了，等待下一位考古学家。</p>')+pair('第 '+day(s)+' 天 · '+(s.hard?'苦难':'普通'),'研究 '+s.tech.filter(Boolean).length+' / '+s.tech.length)+'<div class="choices">'+page(2,'部落档案')+choice('restart','再读一遍')+'</div>')
+ if(pageId==='event'){
+  const [title,desc,a,b]=events[s.event]
+  return spread(art(1,'今日议事 · 等候裁决'),heading('部落请愿',title)+'<p>'+desc+'</p><blockquote>“萨满说得对。至于萨满说了什么，我们还在等。”</blockquote><div class="choices">'+actButton('choose',a,0,s.event===2&&s.gold<60,'primary')+actButton('choose',b,1)+'</div>')
+ }
+ if(pageId==='reset')return spread(art(0,'重新开始'),heading('确认','抹去本局记录？')+'<p>本轮战役将从第一天重新开始。旧版的存档保持原样。</p><div class="choices">'+choice('restart','确认重开')+page(0,'返回')+'</div>')
+ const close='<button class="close" data-story="close">×</button>'
+ const nav='<nav>'+['神谕','手册','统计','日志','名册'].map((n,j)=>'<button class="'+(pageId===j?'on':'')+'" data-page="'+j+'">'+n+'</button>').join('')+'</nav>'
+ let left=heading('第 '+day(s)+' 天 · '+(s.hard?'苦难':'普通'),'萨满之书'),right=''
+ if(pageId===0){
+  left+=art(1,'神谕 · 三十三日之约')+'<p>神降之前，先让部落活下去。每个游戏日 60 秒，翻书时暂停。</p>'
+  right=heading('剩余 '+Math.ceil(LIMIT-s.time)+' 秒','造神之路')+milestones(s).map(([t,ok,i])=>'<button class="mission" '+(i===5?'data-story="close"':'data-open="'+i+'"')+'>'+(ok?'✓':'◇')+'　'+t+'<span>›</span></button>').join('')
+ }else if(pageId===1){
+  left+='<p>腐土坑每只消耗一枚孢子。满员停孵，零人口时底肥 8 秒复活。成年约 90 秒变老，老体 35 秒后自然死亡。</p><p>矿坑产金，过劳死得劳动基因。兵营战死得战斗基因。传送委托得交易基因，每天仅三单。老体荣耀献祭得信仰和孢子。</p><p>在基因研究中合成禁忌基因，再去祭坛献出 200 金币和一只老体。仪式需维持 3 人且不暴走，必须在第 33 天结束前完成。</p>'
+  right=heading('控制狂热','萨满守则')+pair('低于 20%','矿产 −25%')+pair('40% 起','增产 20%，疲劳加快')+pair('65% 起','增产 40%，抢着出征')+pair('80% 起','矿难、战死多得 1 基因，风险上升')+pair('超过 90%','暴走冲向祭坛')+'<p>Q 画饼阻止插队。E 敲锣打断暴走并震晕奔跑者。降到 70% 后不再新增暴走者。</p><p>空格暂停，B 翻书，Esc 关闭。拖拽平移，滚轮缩放，⌂ 复位。点击族人查看特性。</p>'+pair('自动保存',stored?'本机浏览器':'不可用，勿关闭页面')+choice('reset','重新开始')
+ }else if(pageId===2){
+  left+=summary
+  right=heading('部落统计','人力账簿')+pair('人口',s.people.length+' / '+cap(s))+pair('可调派成年体',available(s).length)+pair('老体',s.people.filter(old).length)+pair('矿坑 / 兵营 / 祭坛', [1,2,4].map(j=>queue(s,j).length).join(' / '))+pair('30 秒内变老',s.people.filter(p=>!old(p)&&p.mature-p.age<=30).length)+pair('30 秒内自然死亡',s.people.filter(p=>life(p)<=30).length)+pair('剩余基因',genes.map((g,i)=>g+s.genes[i]).join(' '))+'<h3>功绩</h3>'+[['百人部落',stats.born>=100],['救场萨满',stats.stopped>0],['通商达人',stats.orders>=10],['造神者',s.won]].map(([n,v])=>(v?' ✓ ':' ◇ ')+n).join(' ')
+ }else if(pageId===3){
+  left+=art(0,'考古笔记')+'<p>我误触废弃祭坛的萨满之书，成了这群哥布林的萨满。他们留给我 33 天，和一本还在书写的账。</p>'
+  right=heading('最近五十条','部落日志')+s.log.map(t=>'<div class="pair">'+t+'</div>').join('')
+ }else{
+  left+='<p>白胡子的是老体。重点保护可阻止自动派遣和暴走，无法阻止衰老。</p>'+traits.map(([t,d])=>pair(t,d)).join('')
+  right=heading('部落成员','今日名册')+s.people.map(p=>'<button class="mission" data-open="person:'+p.id+'">'+nameOf(p)+'　'+traits[p.trait][0]+'<span>余 '+life(p)+' 秒</span></button>').join('')
+ }
+ return close+nav+spread(left,right)
+}
