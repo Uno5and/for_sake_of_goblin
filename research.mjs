@@ -40,7 +40,7 @@ export function researchHTML(s,focus){
  const parents=deps.length?'前置 · '+deps.map(i=>recipes[i][0]).join(' ＋ '):'基础研究'
  const requirement=s.tech[focus]?'✓ 已生效':needs.length?'还缺 '+needs.join('、'):'材料齐全，点击金色节点点亮'
  return `<button class="close" data-open="-1" aria-label="关闭研究">×</button>
- <h2>基因研究　<small>已点亮 ${s.tech.filter(Boolean).length} / ${recipes.length}</small></h2>
+ <h2>基因研究　<small>已点亮 ${s.tech.filter(Boolean).length} / ${recipes.length}</small><button data-open="7">部落管理</button></h2>
  <div class="stock">${resourcesBar}</div>
  <div class="tree">
  <svg viewBox="0 0 100 400" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>${nodes}

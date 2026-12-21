@@ -1,16 +1,16 @@
-import {DAY,LIMIT,RITUAL,day,sites,recipes,missing,old,life,cap,recovering,slots,price,queue,available,elders,
+import {DAY,LIMIT,RITUAL,day,sites,recipes,missing,old,life,cap,recovering,slots,batchSize,policies,compost,price,queue,available,elders,
  risk,income,portalPool,payment,record,tasksFor,wars,hatchTime,nameOf,events,prayer,offeringFaith} from './campaign.mjs'
 export * from './campaign.mjs'
 
 export const automationDefaults={
- autoMine:false,autoCamp:false,autoPortal:false,campTarget:1,portalKeep:2,dispatchWait:0
+ rotate:0,placate:0,bell:0,autoMine:false,autoCamp:false,autoPortal:false,campTarget:1,portalKeep:2,dispatchWait:0
 }
 export function newGame(random=Math.random){
  const s={...automationDefaults,version:2,gold:120,spores:8,heat:32,level:1,levels:[1,1,1,1,1],people:[],next:0,time:0,hatch:0,rescue:0,
  genes:[0,0,0,0],tech:recipes.map(()=>false),rush:false,gong:0,pie:0,over:0,gate:false,
  battle:7,raid:0,altar:0,won:false,lost:false,ritual:0,rest:0,war:1,limit:6,reserve:2,auto:true,
- target:16,autoOffer:false,prayedDay:0,sources:[true,false,false,false,true],tasks:tasksFor(1),
- warning:0,calm:0,changes:[],
+ target:cap({level:1}),autoOffer:false,prayedDay:0,sources:[true,false,false,false,true],tasks:tasksFor(1),
+ warning:0,calm:0,changes:[],ledger:[],peak:0,
  stats:{born:0,sent:0,mined:0,flat:0,blast:0,offer:0,shame:0,orders:0,export:0,coins:0,stampede:0,stopped:0,panic:0},
  log:[],event:-1,nextEvent:95,lastEvent:-1,started:false,hard:false}
  for(let i=0;i<12;i++){
@@ -26,6 +26,7 @@ function spawn(s,age,random){
  const id=++s.next,trait=Math.floor(random()*8)%8
  const p={id,age,trait,mature:90+(trait===2?25:0)+(s.tech[8]?20:0),job:0,order:id,work:0,earn:0,earned:0,stun:0,travel:0,safe:false}
  s.people.push(p)
+ s.peak=Math.max(s.peak,s.people.length)
  return p
 }
 function assign(s,p,j,front=false){
@@ -139,7 +140,23 @@ function choose(s,n){
  record(s,events[i][0]+' · '+events[i][2+n])
  s.event=-1
 }
+// Record actual balance changes, including costs, with the simulation clock.
+function balance(s,gold,spores){
+ const coins=s.gold-gold,seeds=s.spores-spores
+ if(coins||seeds)s.ledger.push([s.time,coins,seeds])
+}
+export function growth(s){
+ let gold=0,spores=0
+ for(const [,coins,seeds] of s.ledger){gold+=coins;spores+=seeds}
+ return {gold,spores,population:populationFlow(s).net}
+}
 export function act(s,key,n=1,fx=()=>{}){
+ const {gold,spores}=s
+ const msg=perform(s,key,n,fx)
+ balance(s,gold,spores)
+ return msg
+}
+function perform(s,key,n,fx){
  if(ending(s))return
  if(s.event>=0)return key==='choose'?choose(s,n):'请先裁决部落事件'
  const free=available(s)
@@ -149,8 +166,29 @@ export function act(s,key,n=1,fx=()=>{}){
   if(s.levels[n]>=(n===0?5:3))return '已满级'
   if(s.gold<price(s,n))return '金币不足'
   s.gold-=price(s,n);s.levels[n]++
-  if(n===0){s.level++;s.target+=4}
+  if(n===0){
+   const full=s.target===cap(s)
+   s.level++
+   if(full)s.target=cap(s)
+  }
   fx('upgrade',n);return sites[n][0]+' 升至 '+s.levels[n]+' 级'}
+ case 'policy':{
+  const rule=policies[n]
+  if(!rule)return
+  if(!s[rule.id]){
+   if(s.level<rule.level)return '请先升级腐土坑'
+   if(s.gold<rule.cost)return '金币不足'
+   s.gold-=rule.cost
+   fx('upgrade',0)
+  }
+  s[rule.id]=s[rule.id]===2?1:2
+  return rule.name+(s[rule.id]===2?'已启用':'已关闭')}
+ case 'compost':
+  if(s.gold<compost.gold)return '金币不足'
+  s.gold-=compost.gold
+  s.spores+=compost.spores
+  return '购入孢子 +'+compost.spores
+ case 'fullTarget':s.target=cap(s);break
  case 'auto':case 'gate':case 'autoOffer':case 'autoMine':case 'autoCamp':case 'autoPortal':
   s[key]=!s[key];break
  case 'campTarget':case 'portalKeep':
@@ -225,10 +263,40 @@ export function act(s,key,n=1,fx=()=>{}){
  }
 }
 
+function manage(s,fx){
+ if(s.rush){
+  if(s.bell===2&&!s.gong){
+   perform(s,'gong',1,fx)
+   record(s,'自动铜锣打断暴走。')
+  }
+  return
+ }
+ if(s.placate===2&&s.heat>=80&&!s.pie&&s.gold>=55){
+  perform(s,'pie',1,fx)
+  record(s,'萨满助理画饼，花费 15 金币。')
+ }
+ if(s.rotate!==2||s.rest||alerting(s))return
+ const miners=queue(s,1),count=slots(s)
+ const tired=miners.slice(0,count).find(p=>p.work>=35&&!p.travel&&!p.stun)
+ if(!tired)return
+ if(miners.length<=count){
+  const relief=available(s).find(p=>!p.travel&&!p.work)
+  if(!relief)return
+  assign(s,relief,1)
+  fx('refill',1)
+ }
+ assign(s,tired,0)
+}
 export function tick(s,dt,fx=()=>{},random=Math.random){
+ const {gold,spores}=s
+ advance(s,dt,fx,random)
+ balance(s,gold,spores)
+}
+function advance(s,dt,fx,random){
  if(ending(s)||s.event>=0)return
  const before=day(s)
  s.time=Math.min(LIMIT,Math.round((s.time+dt)*1e6)/1e6)
+ while(s.ledger.length&&s.ledger[0][0]<=s.time-60)s.ledger.shift()
  while(s.changes.length&&s.changes[0][0]<=s.time-60)s.changes.shift()
  if(s.ritual){
   if(!s.rush&&!alerting(s)&&s.people.length>=3){
@@ -256,11 +324,12 @@ export function tick(s,dt,fx=()=>{},random=Math.random){
   s.hatch+=dt/hatchTime(s)
   if(s.hatch>=1-1e-6){
    s.hatch=0
-   const count=Math.min(Math.ceil(s.level/2),s.target-s.people.length,cap(s)-s.people.length,s.spores)
+   const count=Math.min(batchSize(s),s.target-s.people.length,cap(s)-s.people.length,s.spores)
    for(let i=0;i<count;i++){s.spores--;birth()}
   }
  }
  unrest(s,dt,fx)
+ manage(s,fx)
  if(recovering(s)&&!s.rush)heat(s,-dt*(1.25-s.people.length*4/cap(s))*2)
  if(!s.rush){
   if(s.autoOffer)for(const p of elders(s))if(!p.safe&&life(p)<=9)assign(s,p,4)

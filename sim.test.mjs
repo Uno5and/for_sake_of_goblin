@@ -1,6 +1,6 @@
 ﻿import test from 'node:test'
 import assert from 'node:assert/strict'
-import {populationFlow,heatTier,newGame,cap,queue,risk,act,tick,day,tasksFor,LIMIT,available,elders,old,portalPool,slots,recipes,missing,ending,income} from './sim.mjs'
+import {growth,populationFlow,heatTier,newGame,cap,queue,risk,act,tick,day,tasksFor,LIMIT,available,elders,old,portalPool,slots,recipes,missing,ending,income} from './sim.mjs'
 import {restore} from './save.mjs'
 
 function fresh(){
@@ -62,8 +62,57 @@ test('没有孢子和人口时保底复活，关闭孵化也生效，满员停�
  s.people=[];s.spores=0;act(s,'auto')
  advance(s,7.95);assert.equal(s.people.length,0)
  advance(s,.05);assert.equal(s.people.length,1);assert(!old(s.people[0]))
- act(s,'auto');s.spores=60;advance(s,80);assert.equal(s.people.length,cap(s))
- act(s,'upgrade',0);advance(s,4);assert.equal(s.people.length,17)
+ act(s,'auto');s.spores=60;s.nextEvent=110;advance(s,85);assert.equal(s.people.length,cap(s))
+ act(s,'upgrade',0);advance(s,4);assert.equal(s.people.length,22)
+})
+test('扩建支持百人，旧目标不被覆盖，买孢子可补足下一批',()=>{
+ const s=fresh()
+ s.gold=3000;s.target=16
+ for(const n of [32,50,75,100]){
+  act(s,'upgrade',0);assert.equal(cap(s),n);assert.equal(s.target,16)
+ }
+ act(s,'fullTarget')
+ assert.equal(s.target,100)
+ for(let i=0;i<18;i++)act(s,'compost')
+ advance(s,45)
+ assert.equal(s.people.length,100);assert.equal(s.peak,100)
+ assert.equal(s.spores,8)
+ assert.deepEqual(restore(JSON.stringify(s)),s)
+})
+test('管理科技按等级研发，只付一次，疲劳轮班保留受保护者',()=>{
+ const s=fresh()
+ act(s,'policy',2);assert.equal(s.bell,0)
+ act(s,'policy',0);assert.equal(s.gold,30)
+ act(s,'policy',0);assert.equal(s.rotate,1)
+ const miner=queue(s,1)[0],safe=available(s)[0]
+ act(s,'protect',safe.id);miner.work=35
+ advance(s,.1);assert.equal(miner.job,1)
+ act(s,'policy',0);advance(s,.1)
+ assert.equal(s.gold,30);assert.equal(miner.job,0)
+ assert.equal(safe.job,0);assert.equal(queue(s,1).length,3)
+ assert.equal(restore(JSON.stringify(s)).rotate,2)
+})
+test('自动画饼保留40金币，暴走自动敲锣共用冷却',()=>{
+ const s=fresh()
+ s.gold=1000
+ act(s,'upgrade',0);act(s,'upgrade',0)
+ act(s,'policy',1);act(s,'policy',2)
+ s.heat=81;s.gold=54;advance(s,.05);assert.equal(s.pie,0)
+ s.gold=55;advance(s,.05);assert.equal(s.gold,40);assert(s.pie>0)
+ s.heat=100;advance(s,5)
+ assert.equal(s.stats.stopped,1);assert.equal(s.stats.panic,0)
+ assert.equal(s.gong,20);assert.match(act(s,'gong'),/冷却/)
+})
+test('最近60秒净变化包含手动支出、孵化和收入，旧存档从空流水开始',()=>{
+ const s=fresh()
+ for(const k of ['ledger','peak','bell','rotate','placate'])delete s[k]
+ const r=restore(JSON.stringify(s))
+ assert.deepEqual(growth(r),{gold:0,spores:0,population:0})
+ act(r,'compost');advance(r,5)
+ assert.deepEqual(growth(r),{gold:-25,spores:4,population:1})
+ act(r,'return',1);act(r,'return',2);r.auto=false
+ advance(r,60)
+ assert.deepEqual(growth(r),{gold:0,spores:0,population:-2})
 })
 test('加班提高收益和风险，只有矿位内的矿工产金',()=>{
  const s=fresh()

@@ -68,7 +68,15 @@ export function heatTier(s){
 }
 export const old=p=>p.age>=p.mature
 export const life=p=>Math.max(0,Math.ceil(p.mature+35-p.age))
-export const cap=s=>12+s.level*4
+const capacities=[0,20,32,50,75,100]
+export const cap=s=>capacities[s.level]
+export const batchSize=s=>[0,1,2,3,4,5][s.level]
+export const compost={gold:40,spores:5}
+export const policies=[
+ {id:'rotate',name:'矿坑监工',level:1,cost:90,desc:'疲劳达到 35% 时由排队矿工或休息完的空闲成年体接班。'},
+ {id:'placate',name:'萨满助理',level:2,cost:140,desc:'狂热达到 80% 自动画饼，每次 15 金币，保留 40 金币。'},
+ {id:'bell',name:'自动铜锣',level:3,cost:240,desc:'暴走时自动敲锣，与手动共用 20 秒冷却。'}
+]
 export const slots=s=>s.levels[1]+2
 export const recovering=s=>s.people.length<=cap(s)/4
 export const hatchTime=s=>(recovering(s)?2.5:5)/(1+.35*(s.level-1))/(s.tech[2]?1.4:1)

@@ -88,7 +88,7 @@ const key='for-sake-of-goblin.v2'
   await p.setViewportSize({width:1280,height:720})
   console.log('Intro, HUD, book, building labels, portal, persistence, gong OK')
   if(process.argv[2]){
-   const {newGame,tasksFor}=await import('../sim.mjs')
+   const {newGame,tasksFor,act,tick}=await import('../sim.mjs')
    // Supply isolated save fixtures immediately before game startup.
    const go=async data=>{
     await p.goto('about:blank')
@@ -122,6 +122,40 @@ const key='for-sake-of-goblin.v2'
     await ctx.close()
    }
    console.log('Legacy key and unavailable storage OK')
+   const crowd=newGame(()=>.15)
+   crowd.started=true;crowd.gold=2500;crowd.spores=110
+   for(let i=0;i<4;i++)act(crowd,'upgrade',0)
+   for(let i=0;i<900;i++)tick(crowd,.05,()=>{},()=>.99)
+   assert.equal(crowd.people.length,100)
+   crowd.auto=false;crowd.gate=true
+   act(crowd,'return',1)
+   const village=await go(crowd)
+   village.setDefaultTimeout(9000)
+   await village.click('#pause')
+   assert.equal(await village.textContent('#pop'),'100 / 100')
+   assert.equal(await village.textContent('#net-spores'),'-90')
+   await village.screenshot({path:'.devtools/hundred.jpg'})
+   // Front row, one place left of the foreground tree.
+   await village.mouse.click(600,472)
+   await village.locator('[data-action="protect"]').waitFor()
+   await village.click('.close:visible')
+   await village.click('#lab button')
+   await village.click('[data-open="7"]')
+   await village.click('[data-action="policy"][data-n="0"]')
+   assert.match(await village.textContent('#panel'),/已启用 1/)
+   await village.screenshot({path:'.devtools/management.jpg'})
+   await village.reload()
+   await village.click('#pause')
+   await village.setViewportSize({width:390,height:844})
+   await village.click('#lab button')
+   await village.click('[data-open="7"]')
+   await village.screenshot({path:'.devtools/mobile-manager.jpg'})
+   assert.match(await village.textContent('#panel'),/已启用 1/)
+   await village.click('.close:visible')
+   await village.click('#growth')
+   assert.match(await village.textContent('#book'),/历史最高存活100 人/)
+   await village.context().close()
+   console.log('100 people, growth and management persistence OK')
    const legacy=newGame(()=>.15)
    legacy.started=true;legacy.heat=70;legacy.gate=true
    delete legacy.calm;delete legacy.warning;delete legacy.changes

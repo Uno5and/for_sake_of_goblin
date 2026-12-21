@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { old, queue, slots } from '../sim.mjs'
+import { old, queue, slots, cap } from '../sim.mjs'
 import { rand, pi, TAU, geos, group, box, cyl, gem, point, ring, batch, pool, oak, dark, gold } from './models.mjs'
 
 export function createActors(scene) {
@@ -35,17 +35,70 @@ export function createActors(scene) {
    }else for(let i=-1;i<=1;i++)point(face,0x33462d,i*.07,.34,-.06,.067,.2).rotation.z=-i*.36
    batch(g);return g
   }
-  function recycle(a){
-   scene.remove(a.g);freeModels[+a.elder].push(a.g)
-   scene.remove(a.shadow);a.shadow.material.dispose()
+  // Each rigid part shares a draw call across the tribe. Transient actors
+  // keep separate models so their death animations can outlive a simulation tick.
+  const capacity=cap({level:5}),matrix=new T.Matrix4()
+  function crowd(elder){
+   const template=goblin(elder)
+   scene.remove(template)
+   const parts=template.children.filter(m=>m.isInstancedMesh).map(part=>{
+    const mesh=new T.InstancedMesh(part.geometry,part.material,capacity*part.count)
+    mesh.castShadow=true
+    mesh.receiveShadow=true
+    mesh.frustumCulled=false
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+    scene.add(mesh)
+    const color=new T.Color(),offsets=[]
+    for(let i=0;i<part.count;i++){
+     const offset=new T.Matrix4()
+     part.getMatrixAt(i,offset)
+     offsets.push(offset)
+     part.getColorAt(i,color)
+     for(let j=0;j<capacity;j++)mesh.setColorAt(j*part.count+i,color)
+    }
+    return {mesh,offsets}
+   })
+   return parts
   }
+  const groups=[crowd(false),crowd(true)]
+  const shade=pool(scene,0,0,1.35,.93)
+  scene.remove(shade)
+  const shadows=new T.InstancedMesh(shade.geometry,shade.material,capacity)
+  shadows.frustumCulled=false
+  scene.add(shadows)
+  const batches=[shadows,...groups.flat().map(part=>part.mesh)]
+  function instance(g,elder){
+   g.updateMatrix()
+   for(const {mesh,offsets} of groups[+elder]){
+    for(const offset of offsets)mesh.setMatrixAt(mesh.count++,matrix.multiplyMatrices(g.matrix,offset))
+   }
+   shade.position.set(g.position.x,.074,g.position.z)
+   shade.scale.set(1.35*g.scale.x,.93*g.scale.x,1)
+   shade.updateMatrix()
+   shadows.setMatrixAt(shadows.count++,shade.matrix)
+  }
+  const plaza=[]
+  for(let row=0;row<11;row++)for(let col=0;col<17;col++){
+   const x=(col-8)*.81+(row%2)*.31,z=-2.8+row*.9
+   if(z<-.9&&Math.abs(x)>2.5||z>2.1&&Math.abs(x)>4.1)continue
+   if(z<0&&Math.abs(x)<1.1)continue
+   if(Math.hypot(x,z)<1.6||Math.hypot(x-2.12,z-.95)<1.05)continue
+   plaza.push([x,z])
+  }
+  // Hand out distinct spaces to idle members and queue overflow.
+  // Keep the same space until departure so one death doesn't move the whole crowd.
+  const spaces=plaza.sort(([x,z],[u,v])=>Math.hypot(u,v-4.4)-Math.hypot(x,z-4.4))
   let clock=0
-  function destination(p,s,idx){
+  function destination(p,s,idx,space){
    const a=p.id*2.4,r=2.75+(p.id%4)*.59
+   if(s.people.length>30&&(!p.job||idx>=(p.job===1?slots(s):p.job===2?5:3))){
+    const [x,z]=space
+    return [x+.1*Math.sin(clock+a),z+.12*Math.cos(clock+a)]
+   }
    if(p.job===1)return idx<slots(s)?[-7+idx*3.9/(slots(s)-1),-2.04+idx*.1]:[-6.28+(idx-slots(s))%5*.78,-.86+Math.floor((idx-slots(s))/5)*.84]
    if(p.job===2)return [3.53+idx%5*.8,-2.46+Math.floor(idx/5)*.89]
    if(p.job===4)return idx===0?[0,.65]:[Math.sin(idx*2.4)*(1.51+idx*.154),.36+Math.cos(idx*2.4)*(1.51+idx*.154)]
-   if(old(p))return [-1.52+(idx%4)*.96,2.82+Math.floor(idx/4)*.85]
+   if(old(p))return [-2.65+(idx%7)*.88,2.82+Math.floor(idx/7)*.81]
    let x=Math.sin(a)*r*1.28+Math.sin(clock*.57+a)*.58,z=Math.cos(a)*r+1.24+Math.sin(clock*.71+a)*.58
    if(z<-.86&&Math.abs(x)>2.7)z+=2.4
    if(z>2.2&&Math.abs(x)<2)z+=1.05
@@ -87,7 +140,13 @@ export function createActors(scene) {
    const a=actors.get(p.id)
    if(!a||!['sacrifice','blast','flat','shame','export'].includes(type))return
    actors.delete(p.id)
-   let g=a.g,{x,z}=g.position
+   spaces.push(a.space)
+   const g=goblin(a.elder)
+   scene.add(g)
+   g.position.copy(a.g.position)
+   g.rotation.copy(a.g.rotation)
+   g.scale.copy(a.g.scale)
+   const {x,z}=g.position
    if(type==='sacrifice'&&old(p)){
     burst(0,2,0,0x4fffff,46);burst(0,2,0,0xffab31,40)
     for(let i=0;i<15;i++){
@@ -102,11 +161,14 @@ export function createActors(scene) {
     }else if(type==='export'){
      g.position.set(x+(6.75-x)*t,1.65*t+Math.sin(pi*t),z+(4.1-z)*t);g.scale.setScalar(1-t)
     }else g.scale.setScalar(1-t)
-   },()=>{burst(g.position.x,.52,g.position.z,type==='export'?0xd382ff:0x8ce535,14);recycle(a)})
+   },()=>{burst(g.position.x,.52,g.position.z,type==='export'?0xd382ff:0x8ce535,14);scene.remove(g);freeModels[+a.elder].push(g)})
   }
   function addActor(p,x,z){
-   let g=goblin(old(p));scene.add(g);g.scale.setScalar(1);g.rotation.set(0,0,0);g.position.set(x,0,z)
-   let a={g,shadow:pool(scene,x,z,1.35,.93),elder:old(p)};actors.set(p.id,a);return a
+   const g=new T.Object3D()
+   g.position.set(x,0,z)
+   const a={g,elder:old(p),space:spaces.pop()}
+   actors.set(p.id,a)
+   return a
   }
   function update(s,dt,time){
    clock=time
@@ -114,13 +176,22 @@ export function createActors(scene) {
     let e=effects[i],t=(clock-e.start)/e.duration
     if(t>=1){e.done();effects.splice(i,1)}else e.frame(t)
    }
-   const q=[queue(s,0),queue(s,1),queue(s,2),[],queue(s,4)]
+   for(const mesh of batches)mesh.count=0
+   const indices=new Map()
+   for(const job of [0,1,2,4])queue(s,job).forEach((p,i)=>indices.set(p.id,i))
+   for(const [id,a] of actors)if(!indices.has(id)){
+    spaces.push(a.space)
+    actors.delete(id)
+   }
+   const size=Math.max(.67,1-Math.max(0,s.people.length-20)*.006)
    for(let tool of picks)tool.visible=false
    for(let p of s.people){
     let a=actors.get(p.id)
-    if(a&&a.elder!==old(p)){recycle(a);actors.delete(p.id);a=null}
-    let idx=q[p.job].indexOf(p),[x,z]=destination(p,s,idx)
-    if(!a)a=addActor(p,x,z)
+    if(a)a.elder=old(p)
+    const fresh=!a
+    if(fresh)a=addActor(p,0,0)
+    const idx=indices.get(p.id),[x,z]=destination(p,s,idx,a.space)
+    if(fresh)a.g.position.set(x,0,z)
     let g=a.g,v=g.position,dx=x-v.x,dz=z-v.z,r=Math.hypot(dx,dz)
     if(!p.stun&&r>.01){
      let k=Math.min(1,dt*(p.travel?r/Math.max(.06,p.travel):p.job?4:1.34)/r)
@@ -137,19 +208,18 @@ export function createActors(scene) {
      let tool=picks[idx];tool.visible=true;tool.position.set(v.x+.23,v.y+.33,v.z+.21)
      tool.rotation.z=-1+.97*Math.sin(clock*(s.over?18:7)+idx)
     }
-    a.shadow.position.set(v.x,.074,v.z)
+    g.scale.setScalar(size)
+    instance(g,a.elder)
    }
-   for(const [id,a] of actors)if(!s.people.some(p=>p.id===id)){
-    recycle(a);actors.delete(id)
-   }
+   for(const mesh of batches)mesh.instanceMatrix.needsUpdate=true
   }
   function pickActor(ray){
    let distance=Infinity, selected
    const pos=new T.Vector3()
    for(const [id,{g}] of actors){
-    pos.copy(g.position);pos.y+=.58
+    pos.copy(g.position);pos.y+=.58*g.scale.x
     const d=ray.origin.distanceTo(pos)
-    if(ray.distanceSqToPoint(pos)<.19&&d<distance){distance=d;selected=id}
+    if(ray.distanceSqToPoint(pos)<.19*g.scale.x**2&&d<distance){distance=d;selected=id}
    }
    return selected
   }

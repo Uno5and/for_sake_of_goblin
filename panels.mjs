@@ -1,4 +1,4 @@
-import {recovering,sites,prayer,offeringFaith,day,cap,price,old,life,slots,hatchTime,queue,available,elders,risk,income,traits,nameOf,portalPool,payment,wars,candidate,DAY,LIMIT} from './sim.mjs'
+import {policies,compost,batchSize,recovering,sites,prayer,offeringFaith,day,cap,price,old,life,slots,hatchTime,queue,available,elders,risk,income,traits,nameOf,portalPool,payment,wars,candidate,DAY,LIMIT} from './sim.mjs'
 import {researchHTML} from './research.mjs'
 import {icon} from './icons.mjs'
 export const actButton=(a,t,n=1,disabled=false,c='')=>`<button class="${c}" data-action="${a}" data-n="${n}" ${disabled?'disabled':''}>${t}</button>`
@@ -11,11 +11,23 @@ const bar=p=>'<div class="bar"><div style="width:'+Math.min(100,p)+'%"></div></d
 const toggle=(a,on,t,n=1)=>actButton(a,(on?'☑ ':'☐ ')+t,n,false,on?'on':'')
 const count=(a,t,v)=>row(actButton(a,'−',-1),t+' '+v,actButton(a,'+',1))
 const warn=t=>'<p class="warn">'+t+'</p>'
-const perk=['容量 +4，孵化提速','矿位 +1','出征间隔 −0.5 秒','基础报酬 +15%','老体献祭孢子 +1']
+const perk=['扩建腐土坑','矿位 +1','出征间隔 −0.5 秒','基础报酬 +15%','老体献祭孢子 +1']
 const quotes=['出生即上岗，省去二十年培训成本。','这里没有退休制度，只有工伤统计。','所有报名者均享一次性终身保险。','单程包邮。拒收也不退。','寿终正寝？这是严重的失职。']
 const pct=(s,n)=>Math.min(100,s.heat+n*(s.hard?1.2:1)).toFixed(1)
 export function panelHTML(i,s,tab){
  if(i===6)return researchHTML(s,tab)
+ if(i===7){
+  let menu='<button class="close" data-open="-1">×</button><h2>部落管理</h2>'
+  menu+=info('腐土坑 Lv.'+s.level+'　金币 '+s.gold+'　已启用 '+policies.filter(r=>s[r.id]===2).length+' / '+policies.length)
+  menu+=para('研发后立即启用，之后可免费开关。')
+  policies.forEach(({id,name,cost,level,desc},index)=>{
+   const locked=s.level<level
+   const control=s[id]?toggle('policy',s[id]===2,s[id]===2?'已启用':'已关闭',index):
+    actButton('policy',locked?'需腐土坑 Lv.'+level:'研发 · '+cost+' 金币',index,locked||s.gold<cost,'primary')
+   menu+='<div class="recipe"><strong>'+name+'</strong><p>'+desc+'</p>'+row(control)+'</div>'
+  })
+  return menu+row(openButton(6,'返回基因研究'))
+ }
  const free=available(s).length,aged=elders(s),q=queue(s,i)
  const team=info('可派成年体 '+free+'　空闲老体 '+aged.length)
  const person=typeof i==='string'?s.people.find(p=>p.id===Number(i.split(':')[1])):null
@@ -24,16 +36,21 @@ export function panelHTML(i,s,tab){
  if(sites[i])h+='<em>“'+quotes[i]+'”</em>'
  if(i===0){
   const period=hatchTime(s)
-  h+=info('存活 / 上限 '+s.people.length+' / '+cap(s)+'　孢子 '+s.spores+'　每批最多 '+Math.ceil(s.level/2)+' 只'+bar(s.hatch*100)+
+  h+=info('存活 / 上限 '+s.people.length+' / '+cap(s)+'　孢子 '+s.spores+'　每批最多 '+batchSize(s)+' 只'+bar(s.hatch*100)+
   (!s.auto?'已暂停':s.people.length>=s.target?'已达目标人口':!s.spores?'等待孢子':'下批孵化还需 '+((1-s.hatch)*period).toFixed(1)+' 秒'))
   h+=para('每只消耗 1 枚孢子，直接孵出成年体。无人时，底肥在 8 秒后免费复活 1 只，不受开关影响。')
   if(recovering(s))h+=para('人口恢复期 · 孵化速度 ×2，狂热自然下降，暂停自动出征和交付。')
   h+=row(toggle('auto',s.auto,'自动孵化'))+count('target','目标人口',s.target)
-  if(s.level<5)h+=para('升级后容量 '+(cap(s)+4)+'，周期 '+period.toFixed(1)+' → '+hatchTime({...s,level:s.level+1}).toFixed(1)+' 秒')
+  h+=row(actButton('fullTarget','目标设为上限',1,s.target===cap(s)),actButton('compost','买 '+compost.spores+' 孢子 · '+compost.gold+' 金币',1,s.gold<compost.gold))
+  if(s.level<5){
+   const next={...s,level:s.level+1}
+   h+=para('下一级 · 容量 '+cap(s)+' → '+cap(next)+'，每批 '+batchSize(next)+' 只，周期 '+period.toFixed(1)+' → '+hatchTime(next).toFixed(1)+' 秒')
+  }
  }
  if(i===1){
   const active=q.slice(0,slots(s))
   h+=row(toggle('autoMine',s.autoMine,'自动补充矿工'),s.autoMine?'补满 '+slots(s)+' 个矿位':'仅调派空闲成年体')
+  h+=row(openButton(7,s.rotate===2?'监工轮班中 · 管理':'研发矿坑监工'))
   h+=info('矿位 '+active.length+' / '+slots(s)+'　排队 '+(q.length-active.length)+'　+'+active.reduce((a,p)=>a+income(s,p),0).toFixed(1)+' 金币/秒'+(s.rest?'<br>全矿休息 '+Math.ceil(s.rest)+' 秒':''))
   h+=para('工龄越长越危险。过劳死掉落劳动基因和孢子。撤回休息可减轻疲劳。')
   for(const p of active)h+=row(openButton('person:'+p.id,nameOf(p)),(p.travel?'赶路中':'疲劳 '+Math.min(100,Math.round(p.work))+'%　猝死 '+(risk(s,p)*100).toFixed(1)+'%/秒'),actButton('rest','休息',p.id))
@@ -84,7 +101,7 @@ export function panelHTML(i,s,tab){
    h+=info('空闲老体 '+aged.length+'　排队 '+q.length+'　下次变老 '+(Number.isFinite(next)?next+' 秒':'—'))
    h+=para('老体献祭得信仰 +'+offeringFaith(s)+'、孢子 +'+((s.tech[1]?9:6)+s.levels[4]-1)+'，狂热 +'+(s.hard?'7.2':'6')+'。自然老死狂热 −9。暴走中的成年体不给信仰。')
    for(const p of aged)h+=row(openButton('person:'+p.id,nameOf(p)),(p.safe?'已保护 · ':'')+'余寿 '+life(p)+' 秒 · 信仰 +'+offeringFaith(s,p))
-   h+=row(actButton('offer','献祭最年长者',1,!aged.some(p=>!p.safe)),actButton('offer','献祭全部',99,!aged.some(p=>!p.safe)))
+   h+=row(actButton('offer','献祭最年长者',1,!aged.some(p=>!p.safe)),actButton('offer','献祭全部',cap(s),!aged.some(p=>!p.safe)))
    h+=row(toggle('autoOffer',s.autoOffer,'自动献祭余寿 ≤9 秒的未保护老体'))
   }
   if(tab===1)h+=info('荣耀献祭 '+s.stats.offer+' 次')+para('普通老体献祭获得 2 信仰。三级祭坛和虔诚信徒各额外增加 1 点，可叠加。无需老体也能每天祈福一次，次日重置。')+row(openButton(6,'查看基因树'))

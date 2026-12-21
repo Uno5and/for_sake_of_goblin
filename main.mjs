@@ -1,4 +1,4 @@
-import {alerting,canRush,recovering,newGame,sites,genes,cap,old,queue,elders,act,tick,day,DAY,LIMIT,heatTier,hatchTime,income,slots,milestones,ending,life} from './sim.mjs'
+import {growth,alerting,canRush,recovering,newGame,sites,genes,cap,old,queue,elders,act,tick,day,DAY,LIMIT,heatTier,hatchTime,income,slots,milestones,ending,life} from './sim.mjs'
 import {resize,draw,visual,hit,project,view} from './world.mjs'
 import {icon} from './icons.mjs'
 import {panelHTML} from './panels.mjs'
@@ -114,6 +114,12 @@ function hud(){
  document.body.classList.toggle('rush',s.rush||alerting(s))
  set('pieInfo',s.pie?'冷却 '+Math.ceil(s.pie)+'s':'15 金币 · −'+(s.tech[7]?32:22))
  set('gongInfo',s.gong?'冷却 '+Math.ceil(s.gong)+'s':'震晕 · −38')
+ const flow=growth(s)
+ for(const k of ['gold','spores','population']){
+  const n=flow[k],id='net-'+k
+  set(id,(n>0?'+':'')+n)
+  $(id).classList.toggle('decline',n<0)
+ }
  set('journal','✦  '+s.log[0])
  for(const k of ['pie','gong'])$(k).disabled=s[k]>0
  const counts=['Lv.'+s.level+' · '+hatch,Math.min(slots(s),miners.length)+'/'+slots(s)+(miners.length>slots(s)?' 排'+(miners.length-slots(s)):''),'待战 '+queue(s,2).length,s.tasks.filter(t=>!t.done).length+' 单','老体 '+elders(s).length]

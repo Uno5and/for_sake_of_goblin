@@ -37,6 +37,11 @@ small{font:600 12px/1.4 "Microsoft YaHei",sans-serif;display:block;color:var(--g
 .controls,.actions,.row,nav,.choices{gap:8px}
 .controls button{font:bold 21px Georgia;padding:4px;width:41px;height:39px}.controls svg{width:23px}
 .bookDock{position:fixed;left:2%;top:80px;z-index:1;display:grid;gap:10px;justify-items:start;pointer-events:none}
+#growth{pointer-events:auto;font-size:12px;gap:4px;padding:6px 9px;background:#321a0fed;color:#ffdf9e;flex-wrap:wrap;max-width:min(24vw,310px)}
+#growth i{width:18px;height:18px;margin-left:3px}
+#growth b{color:#c5eb78;font-variant-numeric:tabular-nums}
+#growth .decline{color:#ff9979}
+.reading #growth{visibility:hidden}
 .quest{pointer-events:auto;padding:8px 13px 8px 7px;text-align:left;font-size:17px}
 #mixer{position:fixed;right:2%;top:74px;background:var(--timber);border:3px solid #422311;border-radius:7px;padding:12px;z-index:8;box-shadow:0 5px 14px #28120766}
 #mixer label{display:flex;gap:10px;align-items:center;margin:6px 0 11px}
@@ -149,12 +154,14 @@ nav button{font-size:16px;padding:9px 21px 16px}
  .brand{font-size:16px}.brand small{font-size:9px}.controls button{width:27px}
  .bookDock,#mixer{top:108px}.bookDock{gap:7px}
  .quest small{display:block;max-width:none}.quest i{width:41px;height:41px}
- #danger{top:219px}#journal{max-width:min(270px,93vw);font-size:11px}
+ #growth{font-size:11px;max-width:95vw;padding:4px 7px}
+ #danger{top:263px}#journal{max-width:min(270px,93vw);font-size:11px}
  .leaf{font-size:14px}nav button{font-size:12px;padding:6px 4px}
 }
 @media(max-width:355px){#home{display:none}.stats i{display:none}}
 @media(max-height:600px) and (orientation:landscape){
  header,footer{zoom:.68;flex-wrap:nowrap}.stats{width:auto;order:0}.bookDock{top:52px;gap:5px}.quest{zoom:.83}
+ #growth{display:none}
  #journal{display:block;max-width:21vw;font-size:10px;padding:3px 5px}.tag{font-size:11px}.tag span{display:none}section{max-height:76vh}
  #book{height:80vh}.leaf{padding:18px}nav{top:-32px}nav button{font-size:12px;padding:4px 10px}
 }
@@ -200,7 +207,8 @@ section.research{
 .inspection strong{font-size:15px}.inspection b{color:#8e351b}
 @media(max-width:760px){
  section.research{max-height:87dvh;width:97vw;padding:10px 4px}
- .research h2{font-size:19px;gap:8px}.research .close{top:4px;right:4px}
+ .research h2{font-size:17px;gap:6px;padding-right:25px}
+ .research h2 button{font-size:11px;padding:4px 5px}.research .close{top:4px;right:4px}
  .stock{font-size:11px;gap:3%;padding:9px 0 2px}.stock svg,.branch svg{display:none}
  .tree{height:clamp(340px,49dvh,430px)}
  .branch{width:23%;border-width:1px;white-space:normal}
