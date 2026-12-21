@@ -91,7 +91,11 @@ const key='for-sake-of-goblin.v2'
     await p.goto('about:blank')
     const ctx=await b.newContext()
     const pg=await ctx.newPage()
-    await pg.addInitScript(([k,v])=>{localStorage.setItem(k,v)},[key,typeof data==='string'?data:JSON.stringify(data)])
+    await pg.addInitScript(([k,v])=>{
+     if(sessionStorage.getItem('seeded'))return
+     localStorage.setItem(k,v)
+     sessionStorage.setItem('seeded','1')
+    },[key,typeof data==='string'?data:JSON.stringify(data)])
     await pg.goto(require('url').pathToFileURL(process.cwd()+'/index.html').href)
     return pg
    }
