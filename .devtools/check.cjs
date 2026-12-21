@@ -96,7 +96,7 @@ const key='for-sake-of-goblin.v2'
     return pg
    }
    const research=newGame()
-   research.started=true;research.gold=180;research.genes=[4,5,3,1]
+   research.started=true;research.gold=200;research.genes=[4,5,3,1]
    const tree=await go(research)
    tree.setDefaultTimeout(5000)
    await tree.click('#pause')
