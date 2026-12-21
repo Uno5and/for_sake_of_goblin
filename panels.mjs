@@ -1,4 +1,4 @@
-import {sites,prayer,offeringFaith,day,cap,price,old,life,slots,hatchTime,queue,available,elders,risk,income,traits,nameOf,portalPool,payment,wars,candidate,DAY,LIMIT} from './sim.mjs'
+import {recovering,sites,prayer,offeringFaith,day,cap,price,old,life,slots,hatchTime,queue,available,elders,risk,income,traits,nameOf,portalPool,payment,wars,candidate,DAY,LIMIT} from './sim.mjs'
 import {researchHTML} from './research.mjs'
 import {icon} from './icons.mjs'
 export const actButton=(a,t,n=1,disabled=false,c='')=>`<button class="${c}" data-action="${a}" data-n="${n}" ${disabled?'disabled':''}>${t}</button>`
@@ -24,9 +24,10 @@ export function panelHTML(i,s,tab){
  if(sites[i])h+='<em>“'+quotes[i]+'”</em>'
  if(i===0){
   const period=hatchTime(s)
-  h+=info('人口 '+s.people.length+' / '+cap(s)+'　孢子 '+s.spores+'　每批最多 '+Math.ceil(s.level/2)+' 只'+bar(s.hatch*100)+
+  h+=info('存活 / 上限 '+s.people.length+' / '+cap(s)+'　孢子 '+s.spores+'　每批最多 '+Math.ceil(s.level/2)+' 只'+bar(s.hatch*100)+
   (!s.auto?'已暂停':s.people.length>=s.target?'已达目标人口':!s.spores?'等待孢子':'下批孵化还需 '+((1-s.hatch)*period).toFixed(1)+' 秒'))
   h+=para('每只消耗 1 枚孢子，直接孵出成年体。无人时，底肥在 8 秒后免费复活 1 只，不受开关影响。')
+  if(recovering(s))h+=para('人口恢复期 · 孵化速度 ×2，狂热自然下降，暂停自动出征和交付。')
   h+=row(toggle('auto',s.auto,'自动孵化'))+count('target','目标人口',s.target)
   if(s.level<5)h+=para('升级后容量 '+(cap(s)+4)+'，周期 '+period.toFixed(1)+' → '+hatchTime({...s,level:s.level+1}).toFixed(1)+' 秒')
  }
@@ -38,7 +39,7 @@ export function panelHTML(i,s,tab){
   for(const p of active)h+=row(openButton('person:'+p.id,nameOf(p)),(p.travel?'赶路中':'疲劳 '+Math.min(100,Math.round(p.work))+'%　猝死 '+(risk(s,p)*100).toFixed(1)+'%/秒'),actButton('rest','休息',p.id))
   h+=team+row(actButton('mine','派 1 只',1,!free),actButton('mine','派 3 只',3,free<3),actButton('return','全撤',1,!q.length))
   h+=label('强制加班 · 12 秒')+para('产量 ×3，猝死率 ×4，狂热将升至 '+pct(s,24)+'%')
-  if(pct(s,24)>90)h+=warn('继续加班将触发暴走！')
+  if(pct(s,24)>=90)h+=warn('继续加班将使狂热达到预警线！')
   h+=row(actButton('over',s.over?'加班中 '+Math.ceil(s.over)+' 秒':'强制加班',1,!!(s.over||s.rest||!q.length),'red'))
  }
  if(i===2){
@@ -47,7 +48,7 @@ export function panelHTML(i,s,tab){
   h+=info('待出征 '+q.length+'　间隔 '+(3-.5*(s.levels[2]-1))+' 秒　'+(q.length?'下次 '+Math.ceil(Math.max(q[0].travel,s.battle))+' 秒':'暂无队伍'))
   h+=para('全队执行选中任务。战死获得战斗基因和 1 孢子，幸存者归队。')
   h+=wars.map(([name,r,g,d],j)=>row(toggle('war',j===s.war,name,j),r+'% 战死 · 战斗 +'+g+' · 狂热 +'+(s.hard?d*1.2:d).toFixed(1))).join('')
-  if(pct(s,wars[s.war][3])>90)h+=warn('下一次战死可能触发暴走！')
+  if(pct(s,wars[s.war][3])>=90)h+=warn('下一次战死可能使狂热达到预警线！')
   h+=team+row(actButton('fight','派 1 只',1,!free),actButton('fight','派 3 只',3,free<3),actButton('return','全撤',2,!q.length))
   h+=row(toggle('gate',!s.gate,'狂热 ≥65% 允许插队'))+count('limit','自主报名上限',s.limit)+count('reserve','保留劳力',s.reserve)
  }

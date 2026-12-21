@@ -1,7 +1,8 @@
-import {newGame, LIMIT, day, tasksFor, automationDefaults} from './sim.mjs'
+import {old,queue,newGame, LIMIT, day, tasksFor, automationDefaults} from './sim.mjs'
 export const key='for-sake-of-goblin.v2'
 export function restore(raw){
- const s={...automationDefaults,prayedDay:0,...JSON.parse(raw)},base=newGame()
+ const data=JSON.parse(raw)
+ const s={...automationDefaults,prayedDay:0,warning:0,calm:0,changes:[],...data},base=newGame()
  if(!s||s.version!==2||!Number.isFinite(s.time)||s.time<0||s.time>LIMIT)throw Error('存档版本或时间异常')
  for(const [k,v] of Object.entries(base)){
   if(Array.isArray(v)){
@@ -11,6 +12,18 @@ export function restore(raw){
  const validNumbers=(obj,ref)=>Object.keys(ref).every(k=>typeof ref[k]==='number'?Number.isFinite(obj[k]):typeof obj[k]===typeof ref[k])
  if(!validNumbers(s.stats,base.stats)||s.people.some(p=>!validNumbers(p,base.people[0])||!Number.isInteger(p.trait)||p.trait<0||p.trait>7||![0,1,2,4].includes(p.job)))throw Error('人口或统计异常')
  if(![...s.genes,...s.levels].every(Number.isFinite)||![-1,0,1,2,3].includes(s.event)||![0,1,2,3].includes(s.war))throw Error('存档字段异常')
+ if(!Number.isFinite(s.warning)||s.warning<0||s.warning>5||!Number.isFinite(s.calm)||s.calm<0||s.calm>10)throw Error('预警计时异常')
+ if(s.changes.some((row,i)=>!Array.isArray(row)||row.length!==2||!Number.isFinite(row[0])||
+    row[0]<0||row[0]>s.time||i&&row[0]<s.changes[i-1][0]||![1,-1].includes(row[1])))throw Error('人口流水异常')
+ if(data.warning===undefined){
+  // Legacy saves could leave a whole tribe queued even after the rush ended.
+  const adults=s.people.filter(p=>!old(p)).length
+  const keep=s.rush?Math.min(3,Math.max(0,adults-(s.hard?0:3))):0
+  for(const p of queue(s,4).filter(p=>!old(p)).slice(keep)){
+   p.job=0
+   p.travel=0
+  }
+ }
  s.tasks=tasksFor(day(s)).map((t,i)=>{
   if(s.tasks[i]?.id!==t.id||typeof s.tasks[i].done!=='boolean')throw Error('委托异常')
   return {...t,done:s.tasks[i].done}

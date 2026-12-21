@@ -62,13 +62,16 @@ export const events=[
 ]
 export function heatTier(s){
  const h=s.heat
- return h>90?['暴走',1.4]:h>=80?['极度狂热',1.4]:h>=65?['狂热',1.4]:h>=40?['积极奉献',1.2]:h>=20?['平稳',1]:['怠工',.75]
+ if(s.rush)return ['暴走',2]
+ if(h>=90&&!s.calm)return ['暴走预警',2]
+ return h>=80?['极度狂热',2]:h>=65?['狂热',1.6]:h>=40?['积极奉献',1.3]:h>=20?['平稳',1]:['怠工',.8]
 }
 export const old=p=>p.age>=p.mature
 export const life=p=>Math.max(0,Math.ceil(p.mature+35-p.age))
 export const cap=s=>12+s.level*4
 export const slots=s=>s.levels[1]+2
-export const hatchTime=s=>5/(1+.35*(s.level-1))/(s.tech[2]?1.4:1)
+export const recovering=s=>s.people.length<=cap(s)/4
+export const hatchTime=s=>(recovering(s)?2.5:5)/(1+.35*(s.level-1))/(s.tech[2]?1.4:1)
 export const price=(s,i=0)=>i===0?s.level*80:s.levels[i]*120
 export const queue=(s,j)=>s.people.filter(p=>p.job===j).sort((a,b)=>a.order-b.order)
 export const available=s=>queue(s,0).filter(p=>!old(p)&&!p.stun&&!p.safe)

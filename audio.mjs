@@ -178,6 +178,7 @@ export function createAudio(){
    case 'flat':thump(166,.33,.26);rustle(574,.29,.26);break
    case 'blast':thump(158,.68,.34);rustle(374,.86,.47);rustle(2350,.22,.18);break
    case 'over':thump(180,.32,.17);sequence([-10,-3],.44,.1);break
+   case 'warning':sequence([-10,-3,-10],.42,.15,.18);break
    case 'rush':sequence([2,2,9,8],.62,.166,.16);break
    case 'lost':case 'shame':sequence([4,0,-3,-8],1.35,.14,.21);break
    case 'god':sequence([2,6,9,14,18,21],1.55,.12);break
@@ -191,7 +192,7 @@ export function createAudio(){
  function update(s,opened,page,paused){
   if(!ctx||ctx.state!=='running'||prefs.mute||document.hidden)return
   const now=ctx.currentTime
-  const theme=s.won?'victory':s.lost?'loss':page!==null?'book':paused?'':s.rush?'danger':s.ritual?'ritual':'village'
+  const theme=s.won?'victory':s.lost?'loss':page!==null?'book':paused?'':(s.rush||s.warning)?'danger':s.ritual?'ritual':'village'
   if(mode!==theme){mode=theme;next=now;step=0}
   if(mode&&prefs.music){
    if(next<now)next=now

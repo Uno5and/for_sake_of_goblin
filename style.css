@@ -209,3 +209,5 @@ section.research{
  .inspection button{white-space:normal;font-size:12px;width:71px;flex:none;padding:4px}
 }
 @media(max-height:650px){section.research{max-height:92dvh}.tree{height:341px}}
+.census{height:9px;background:#68331135;border-radius:5px;overflow:hidden;margin:6px 0}
+.census i{display:block;height:100%;background:#627729}

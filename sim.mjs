@@ -1,4 +1,4 @@
-import {DAY,LIMIT,RITUAL,day,sites,recipes,missing,old,life,cap,slots,price,queue,available,elders,
+import {DAY,LIMIT,RITUAL,day,sites,recipes,missing,old,life,cap,recovering,slots,price,queue,available,elders,
  risk,income,portalPool,payment,record,tasksFor,wars,hatchTime,nameOf,events,prayer,offeringFaith} from './campaign.mjs'
 export * from './campaign.mjs'
 
@@ -10,6 +10,7 @@ export function newGame(random=Math.random){
  genes:[0,0,0,0],tech:recipes.map(()=>false),rush:false,gong:0,pie:0,over:0,gate:false,
  battle:7,raid:0,altar:0,won:false,lost:false,ritual:0,rest:0,war:1,limit:6,reserve:2,auto:true,
  target:16,autoOffer:false,prayedDay:0,sources:[true,false,false,false,true],tasks:tasksFor(1),
+ warning:0,calm:0,changes:[],
  stats:{born:0,sent:0,mined:0,flat:0,blast:0,offer:0,shame:0,orders:0,export:0,coins:0,stampede:0,stopped:0,panic:0},
  log:[],event:-1,nextEvent:95,lastEvent:-1,started:false,hard:false}
  for(let i=0;i<12;i++){
@@ -30,11 +31,60 @@ function spawn(s,age,random){
 function assign(s,p,j,front=false){
  p.job=j;p.travel=1.6;p.order=(front?-1:1)*(++s.next)
 }
-function remove(s,p){s.people.splice(s.people.indexOf(p),1)}
+function remove(s,p){
+ s.people.splice(s.people.indexOf(p),1)
+ s.changes.push([s.time,-1])
+}
+export function populationFlow(s){
+ const born=s.changes.filter(([,delta])=>delta===1).length
+ const left=s.changes.length-born
+ return {born,left,net:born-left}
+}
+export const alerting=s=>!s.calm&&!s.rush&&s.heat>=90
+const adults=s=>s.people.filter(p=>!old(p)).length
+function settle(s){
+ s.heat=Math.min(70,s.heat)
+ s.rush=false
+ s.warning=0
+ s.calm=10
+ for(const p of queue(s,4))if(!old(p))assign(s,p,0)
+ record(s,'暴走平息，成年体已撤回。冷静 10 秒。')
+}
+function unrest(s,dt,fx){
+ s.calm=Math.max(0,s.calm-dt)
+ if(s.rush){
+  if(s.heat<=70||!s.hard&&adults(s)<=3){
+   settle(s)
+   return
+  }
+ }else{
+  if(!alerting(s)){s.warning=0;return}
+  if(!s.warning)fx('warning',4)
+  s.warning=Math.min(5,Math.round((s.warning+dt)*1e6)/1e6)
+  if(s.warning<5||s.heat<100)return
+  if(!s.hard&&adults(s)<=3){
+   settle(s)
+   return
+  }
+  s.warning=0
+  s.rush=true
+  s.stats.stampede++
+  fx('rush',4)
+  record(s,'暴走！族人分批奔赴祭坛，快敲锣！')
+ }
+ // A new wave waits until the previous adults have left the altar.
+ if(queue(s,4).some(p=>!old(p)))return
+ const limit=s.hard?3:Math.min(3,adults(s)-3)
+ const wave=s.people.filter(p=>!old(p)&&!p.stun&&!p.safe&&p.trait!==4)
+ for(const p of wave.slice(0,limit))assign(s,p,4)
+ if(!wave.length&&!s.people.some(p=>!old(p)&&p.stun)){
+  settle(s)
+ }
+}
 function heat(s,n){s.heat=Math.max(0,Math.min(100,s.heat+n*(s.hard&&n>0?1.2:1)))}
 export const ending=s=>s.won||s.lost
 export const candidate=s=>elders(s).find(p=>p.trait===7)||elders(s)[0]
-export const canRush=s=>s.heat>=65&&!s.gate&&!s.pie&&!s.rush
+export const canRush=s=>s.heat>=65&&!recovering(s)&&!s.calm&&!alerting(s)&&!s.gate&&!s.pie&&!s.rush
 function deliver(s,t,list,fx,automatic=false){
  const gold=payment(s,t,list)
  list.forEach(p=>{remove(s,p);fx('export',p)})
@@ -49,7 +99,7 @@ function deliver(s,t,list,fx,automatic=false){
 function replenish(s,dt,fx){
  if(!s.autoMine&&!s.autoCamp&&!s.autoPortal)return
  s.dispatchWait=Math.max(0,s.dispatchWait-dt)
- if(s.rush||s.heat>90||s.dispatchWait>0)return
+ if(s.rush||alerting(s)||s.dispatchWait>0)return
  s.dispatchWait=1
  const idle=available(s).filter(p=>!p.travel&&!p.work)
  function fill(job,target,keep){
@@ -61,8 +111,8 @@ function replenish(s,dt,fx){
   fx('refill',job)
  }
  if(s.autoMine&&!s.rest)fill(1,slots(s),0)
- if(s.autoCamp)fill(2,s.campTarget,s.reserve)
- if(!s.autoPortal||!s.sources[0])return
+ if(s.autoCamp&&!recovering(s))fill(2,s.campTarget,s.reserve)
+ if(recovering(s)||!s.autoPortal||!s.sources[0])return
  const task=s.tasks.find(t=>!t.done&&idle.length-t.count>=s.portalKeep&&(!s.ritual||s.people.length-t.count>=3))
  if(task){
   deliver(s,task,idle.slice(0,task.count),fx,true)
@@ -141,13 +191,18 @@ export function act(s,key,n=1,fx=()=>{}){
  case 'gong':
   if(s.gong)return '铜锣冷却中'
   if(s.rush)s.stats.stopped++
-  s.gong=20;heat(s,-38);s.rush=false
+  s.gong=20;heat(s,-38)
+  if(s.rush)s.calm=10
+  s.rush=false;s.warning=0
   for(const p of s.people)if(p.job===4||p.travel>0){assign(s,p,0);p.stun=5;p.travel=0}
   fx('gong',5);return '下班铃响！奔跑者眩晕 5 秒'
  case 'pie':
   if(s.pie)return '还在消化上一个饼'
   if(s.gold<15)return '画饼也得有 15 金币'
-  s.gold-=15;s.pie=12;heat(s,s.tech[7]?-32:-22);fx('pie',4);return '“明年人人都能当矿长！”'
+  s.gold-=15;s.pie=12;heat(s,s.tech[7]?-32:-22)
+  s.warning=0
+  if(s.rush&&s.heat<=70)settle(s)
+  fx('pie',4);return '“明年人人都能当矿长！”'
  case 'pray':{
   if(s.prayedDay===day(s))return '今日已祈福'
   if(s.gold<prayer.gold)return '还差 '+(prayer.gold-s.gold)+' 金币'
@@ -174,8 +229,9 @@ export function tick(s,dt,fx=()=>{},random=Math.random){
  if(ending(s)||s.event>=0)return
  const before=day(s)
  s.time=Math.min(LIMIT,Math.round((s.time+dt)*1e6)/1e6)
+ while(s.changes.length&&s.changes[0][0]<=s.time-60)s.changes.shift()
  if(s.ritual){
-  if(!s.rush&&s.heat<=90&&s.people.length>=3){
+  if(!s.rush&&!alerting(s)&&s.people.length>=3){
    s.ritual=Math.max(0,s.ritual-dt)
    heat(s,dt*1.4)
    if(s.ritual<1e-6){s.won=true;s.ritual=0;fx('god',4);return}
@@ -191,7 +247,7 @@ export function tick(s,dt,fx=()=>{},random=Math.random){
   fx('event',s.event);return
  }
  for(const k of ['gong','over','pie','raid','battle','altar','rest'])s[k]=Math.max(0,s[k]-dt)
- function birth(){s.stats.born++;fx('birth',spawn(s,0,random))}
+ function birth(){s.changes.push([s.time,1]);s.stats.born++;fx('birth',spawn(s,0,random))}
  if(!s.people.length){
   s.rescue+=dt
   if(s.rescue>=8-1e-6){birth();s.rescue=0}
@@ -204,11 +260,9 @@ export function tick(s,dt,fx=()=>{},random=Math.random){
    for(let i=0;i<count;i++){s.spores--;birth()}
   }
  }
- if(s.heat>90&&!s.rush){s.rush=true;s.stats.stampede++;fx('rush',4);record(s,'全员奔赴祭坛，萨满请敲锣！')}
- if(s.rush&&s.heat<=70)s.rush=false
- if(s.rush){
-  for(const p of s.people)if(p.job!==4&&!p.stun&&!p.safe&&p.trait!==4)assign(s,p,4)
- }else{
+ unrest(s,dt,fx)
+ if(recovering(s)&&!s.rush)heat(s,-dt*(1.25-s.people.length*4/cap(s))*2)
+ if(!s.rush){
   if(s.autoOffer)for(const p of elders(s))if(!p.safe&&life(p)<=9)assign(s,p,4)
   if(canRush(s)&&!s.raid&&queue(s,2).length<s.limit){
    const pool=[...available(s),...queue(s,1)]
@@ -224,7 +278,7 @@ export function tick(s,dt,fx=()=>{},random=Math.random){
   p.age+=dt;p.stun=Math.max(0,p.stun-dt);p.travel=Math.max(0,p.travel-dt)
   if(life(p)<=0){heat(s,-9);death(p,'shame','竟然寿终正寝。狂热 −9');continue}
   if(old(p)&&p.job!==0&&p.job!==4)assign(s,p,0)
-  if(!p.job||s.rest)p.work=Math.max(0,p.work-dt*2)
+  if(!p.job||s.rest)p.work=Math.max(0,p.work-dt*(s.heat<20?3:2))
   if(p.stun||p.travel)continue
   const bonus=s.heat>=80?1:0
   if(miners.includes(p)&&p.job===1&&!s.rest){
@@ -236,7 +290,7 @@ export function tick(s,dt,fx=()=>{},random=Math.random){
     s.genes[0]+=1+bonus;s.spores+=2+Number(s.tech[4]);heat(s,2)
     death(p,'flat','被压成了工牌。劳动 +'+(1+bonus))
    }
-  }else if(p===fighter&&p.job===2&&!s.battle){
+  }else if(p===fighter&&p.job===2&&!s.battle&&!s.rush){
    s.battle=3-.5*(s.levels[2]-1)
    const [,chance,reward,delta]=wars[s.war]
    if(random()*100<chance){
@@ -245,7 +299,11 @@ export function tick(s,dt,fx=()=>{},random=Math.random){
     death(p,'blast','壮烈下班。战斗 +'+gain)
    }else {assign(s,p,0);fx('survive',p)}
   }else if(p===offering&&p.job===4&&!s.altar){
-   s.altar=s.rush?.85:1.4
+   if(!old(p)&&!s.hard&&adults(s)<=3){
+    settle(s)
+    continue
+   }
+   s.altar=s.rush?2:1.4
    if(old(p)){
     const gain=offeringFaith(s,p)
     s.genes[3]+=gain;s.spores+=(s.tech[1]?9:6)+s.levels[4]-1;heat(s,6)
@@ -255,5 +313,7 @@ export function tick(s,dt,fx=()=>{},random=Math.random){
    }
   }
  }
+ if(s.rush&&(s.heat<=70||!s.hard&&adults(s)<=3))settle(s)
+ if(!alerting(s))s.warning=0
  replenish(s,dt,fx)
 }

@@ -1,4 +1,4 @@
-import {day,LIMIT,milestones,events,old,queue,life,available,cap,traits,nameOf,genes} from './sim.mjs'
+import {populationFlow,day,LIMIT,milestones,events,old,queue,life,available,cap,traits,nameOf,genes} from './sim.mjs'
 import {openButton,actButton} from './panels.mjs'
 const pair=(a,b)=>'<div class="pair"><span>'+a+'</span><strong>'+b+'</strong></div>'
 const art=(n,caption)=>'<div class="print"><div class="art frame'+n+'"></div></div><div class="caption">◆　'+caption+'　◆</div>'
@@ -24,11 +24,22 @@ export function bookHTML(pageId,s,stored){
   left+=art(1,'神谕 · 三十三日之约')+'<p>神降之前，先让部落活下去。每个游戏日 60 秒，翻书时暂停。</p>'
   right=heading('剩余 '+Math.ceil(LIMIT-s.time)+' 秒','造神之路')+milestones(s).map(([t,ok,i])=>'<button class="mission" '+(i===5?'data-story="close"':'data-open="'+i+'"')+'>'+(ok?'✓':'◇')+'　'+t+'<span>›</span></button>').join('')
  }else if(pageId===1){
-  left+='<p>腐土坑每只消耗一枚孢子。满员停孵，零人口时底肥 8 秒复活。成年约 90 秒变老，老体 35 秒后自然死亡。</p><p>矿坑产金，过劳死得劳动基因。兵营战死得战斗基因。传送委托得交易基因，每天仅三单。老体荣耀献祭得信仰和孢子。</p><p>在基因研究中合成禁忌基因，再去祭坛献出 200 金币和一只老体。仪式需维持 3 人且不暴走，必须在第 33 天结束前完成。</p>'
-  right=heading('控制狂热','萨满守则')+pair('低于 20%','矿产 −25%')+pair('40% 起','增产 20%，疲劳加快')+pair('65% 起','增产 40%，抢着出征')+pair('80% 起','矿难、战死多得 1 基因，风险上升')+pair('超过 90%','暴走冲向祭坛')+'<p>Q 画饼阻止插队。E 敲锣打断暴走并震晕奔跑者。降到 70% 后不再新增暴走者。</p><p>空格暂停，B 翻书，Esc 关闭。拖拽平移，滚轮缩放，⌂ 复位。点击族人查看特性。</p>'+pair('自动保存',stored?'本机浏览器':'不可用，勿关闭页面')+choice('reset','重新开始')
+  left+='<p>腐土坑每只消耗一枚孢子。满员停孵。人口不超过容量的四分之一时，孵化速度翻倍，自动出征和交付暂停，狂热自然下降。零人口时底肥 8 秒复活。成年约 90 秒变老，老体 35 秒后自然死亡。</p><p>矿坑产金，过劳死得劳动基因。兵营战死得战斗基因。传送委托得交易基因，每天仅三单。老体荣耀献祭得信仰和孢子。</p><p>在基因研究中合成禁忌基因，再去祭坛献出 200 金币和一只老体。仪式需维持 3 人且不暴走，必须在第 33 天结束前完成。</p>'
+  right=heading('控制狂热','萨满守则')+pair('低于 20%','矿产 −20%，休息恢复加快')+pair('40% 起','增产 30%，疲劳加快')
+  right+=pair('65% 起','增产 60%，抢着出征')+pair('80% 起','产量翻倍，矿难风险和基因收益提高')
+  right+=pair('90% 起','预警，自动切到 1 倍速')+pair('达到 100%','预警满 5 秒后暴走')
+  right+='<p>Q 画饼降温，E 敲锣打断暴走。每批最多 3 人，每 2 秒献祭 1 人。降至 70% 撤队，冷静 10 秒。'+(s.hard?'苦难模式不保留劳力。':'普通模式暴走献祭保留 3 名成年体。')+'</p>'
+  right+='<p>空格暂停，B 翻书，Esc 关闭。拖拽平移，滚轮缩放，⌂ 复位。点击族人查看特性。</p>'+pair('自动保存',stored?'本机浏览器':'不可用，勿关闭页面')+choice('reset','重新开始')
  }else if(pageId===2){
   left+=summary
-  right=heading('部落统计','人力账簿')+pair('人口',s.people.length+' / '+cap(s))+pair('可调派成年体',available(s).length)+pair('老体',s.people.filter(old).length)+pair('矿坑 / 兵营 / 祭坛', [1,2,4].map(j=>queue(s,j).length).join(' / '))+pair('30 秒内变老',s.people.filter(p=>!old(p)&&p.mature-p.age<=30).length)+pair('30 秒内自然死亡',s.people.filter(p=>life(p)<=30).length)+pair('剩余基因',genes.map((g,i)=>g+s.genes[i]).join(' '))+'<h3>功绩</h3>'+[['百人部落',stats.born>=100],['救场萨满',stats.stopped>0],['通商达人',stats.orders>=10],['造神者',s.won]].map(([n,v])=>(v?' ✓ ':' ◇ ')+n).join(' ')
+  const {born,left:departures,net}=populationFlow(s)
+  right=heading('部落统计','人力账簿')+pair('存活 / 容量上限',s.people.length+' / '+cap(s))
+  right+='<div class="census"><i style="width:'+Math.min(100,s.people.length*100/cap(s))+'%"></i></div>'
+  right+=pair('近 60 秒 · 出生 / 流失','+'+born+' / −'+departures)
+  right+=pair('人口趋势',net<0?'净流失 '+(-net)+' 人':net?'净增长 '+net+' 人':'持平')
+  right+=pair('空闲 / 矿坑 / 兵营 / 祭坛',[0,1,2,4].map(j=>queue(s,j).length).join(' / '))
+  right+=pair('其中可调派成年体 / 老体',available(s).length+' / '+s.people.filter(old).length)
+  right+=pair('30 秒内变老',s.people.filter(p=>!old(p)&&p.mature-p.age<=30).length)+pair('30 秒内自然死亡',s.people.filter(p=>life(p)<=30).length)+pair('剩余基因',genes.map((g,i)=>g+s.genes[i]).join(' '))+'<h3>功绩</h3>'+[['百人部落',stats.born>=100],['救场萨满',stats.stopped>0],['通商达人',stats.orders>=10],['造神者',s.won]].map(([n,v])=>(v?' ✓ ':' ◇ ')+n).join(' ')
  }else if(pageId===3){
   left+=art(0,'考古笔记')+'<p>我误触废弃祭坛的萨满之书，成了这群哥布林的萨满。他们留给我 33 天，和一本还在书写的账。</p>'
   right=heading('最近五十条','部落日志')+s.log.map(t=>'<div class="pair">'+t+'</div>').join('')

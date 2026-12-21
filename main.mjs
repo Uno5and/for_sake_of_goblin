@@ -1,4 +1,4 @@
-import {newGame,sites,genes,cap,old,queue,available,elders,act,tick,day,DAY,LIMIT,heatTier,hatchTime,income,slots,milestones,ending,life} from './sim.mjs'
+import {alerting,canRush,recovering,newGame,sites,genes,cap,old,queue,elders,act,tick,day,DAY,LIMIT,heatTier,hatchTime,income,slots,milestones,ending,life} from './sim.mjs'
 import {resize,draw,visual,hit,project,view} from './world.mjs'
 import {icon} from './icons.mjs'
 import {panelHTML} from './panels.mjs'
@@ -83,23 +83,35 @@ function panel(){
 }
 function hud(){
  const set=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
- const miners=queue(s,1),ready=available(s).length,aged=s.people.filter(old),h=s.heat
+ const miners=queue(s,1),aged=s.people.filter(old),h=s.heat
  const earnings=miners.slice(0,slots(s)).reduce((a,p)=>a+income(s,p),0)
- const hatch=!s.auto?'已暂停':s.people.length>=s.target?'满员':!s.spores?'缺孢子':((1-s.hatch)*hatchTime(s)).toFixed(1)+'s'
+ const hatch=!s.auto?'已暂停':s.people.length>=s.target?'达标':!s.spores?'缺孢子':((1-s.hatch)*hatchTime(s)).toFixed(1)+'s'
  const clock=Math.floor(s.time%DAY*1440/DAY)
  set('day','第 '+day(s)+' / 33 天')
  set('hour',[Math.floor(clock/60),clock%60].map(x=>String(x).padStart(2,'0')).join(':'))
  $('sun').style.width=s.time%DAY/DAY*100+'%'
  set('task',milestones(s).find(([t,v,i])=>!v&&i!==5)?.[0]||'神已降临')
- set('gold',s.gold);set('spores',s.spores);set('pop',s.people.length+'/'+cap(s))
- set('income','+'+earnings.toFixed(1)+'/秒');set('hatch',hatch);set('idle','可派 '+ready+' · 老 '+aged.length)
+ set('gold',s.gold);set('spores',s.spores);set('pop',s.people.length+' / '+cap(s))
+ set('income','+'+earnings.toFixed(1)+'/秒');set('hatch',hatch);set('idle','存活 / 上限')
  set('tier',heatTier(s)[0]);set('percent',Math.floor(h)+'%');$('meter').style.width=h+'%'
  $('meter').style.background=h>=80?'#e3371f':h>=65?'#fd8229':'#c3d949'
  s.genes.forEach((v,i)=>set('g'+i,v))
  researchButton.dataset.ready=readyNodes(s).length
  const remaining=Math.ceil(LIMIT-s.time)
- set('danger',s.rush?'暴走！快敲铜锣 [E]':!s.people.length?'底肥自救 · '+Math.ceil(8-s.rescue)+' 秒':s.ritual?'造神还需 '+Math.ceil(s.ritual)+' 秒'+(s.people.length<3?' · 不足 3 人，仪式暂停':''):remaining<=120?'最后 '+remaining+' 秒！':h>=65&&!s.gate&&!s.pie?'狂热高涨 · 警惕插队':aged.some(p=>life(p)<=9)?'有老体即将自然死亡':'')
- document.body.classList.toggle('rush',s.rush)
+ const countdown=Math.ceil(5-s.warning)
+ const alert=countdown?'预警 '+countdown+' 秒 · 满 100% 后暴走':'预警 · 100% 将暴走'
+ let message=''
+ if(s.rush)message=s.gong?'暴走 · 铜锣冷却 '+Math.ceil(s.gong)+' 秒':'暴走！快敲铜锣 [E]'
+ else if(alerting(s))message=alert+' [Q/E]'
+ else if(!s.people.length)message='底肥自救 · '+Math.ceil(8-s.rescue)+' 秒'
+ else if(s.ritual)message='造神还需 '+Math.ceil(s.ritual)+' 秒'+(s.people.length<3?' · 不足 3 人，仪式暂停':'')
+ else if(remaining<=120)message='最后 '+remaining+' 秒！'
+ else if(s.calm)message='冷静期 · '+Math.ceil(s.calm)+' 秒'
+ else if(recovering(s))message='人口恢复 · '+(s.auto&&s.spores&&s.people.length<s.target?'孵化速度 ×2':hatch)
+ else if(canRush(s))message='狂热高涨 · 警惕插队'
+ else if(aged.some(p=>life(p)<=9))message='有老体即将自然死亡'
+ set('danger',message)
+ document.body.classList.toggle('rush',s.rush||alerting(s))
  set('pieInfo',s.pie?'冷却 '+Math.ceil(s.pie)+'s':'15 金币 · −'+(s.tech[7]?32:22))
  set('gongInfo',s.gong?'冷却 '+Math.ceil(s.gong)+'s':'震晕 · −38')
  set('journal','✦  '+s.log[0])
@@ -113,6 +125,7 @@ function hud(){
  $('paused').hidden=!paused||page!==null;panel()
 }
 function controls(){
+ $('speed').disabled=alerting(s)||s.rush
  $('pause').innerHTML=icon(paused?'play':'pause');$('speed').textContent=speed+'×'
  $('sound').innerHTML=icon(audio.prefs.mute?'mute':'sound')
  $('sound').title='音乐与音效 · M 静音'
@@ -148,6 +161,7 @@ function action(key,n){
  if(['mine','fight','craft'].includes(key)&&(!msg||msg.startsWith('已调派')||msg.startsWith('合成成功')))audio.play(key)
  if(key==='start'||key==='choose'&&s.event<0)showBook(null)
  if(msg)notice(msg)
+ syncSpeed()
  dirty=true;save();hud()
 }
 const canvas=document.querySelector('canvas')
@@ -216,11 +230,25 @@ addEventListener('keydown',e=>{
  if(e.code==='KeyE')$('gong').click()
  if(e.code==='KeyQ')$('pie').click()
 })
+const urgent=()=>alerting(s)||s.rush
+function syncSpeed(){
+ if($('speed').disabled!==urgent())$('speed').disabled=urgent()
+ if(urgent()&&speed!==1){
+  speed=1
+  acc=0
+  controls()
+ }
+}
 function loop(t){
  const running=!paused&&!document.hidden&&page===null&&!ending(s)
- const dt=running?Math.max(0,Math.min(.25,(t-prev)/1000))*speed:0
+ const dt=running?Math.max(0,Math.min(.25,(t-prev)/1000))*(urgent()?1:speed):0
  prev=t;acc+=dt
- while(acc>=.05&&page===null){acc-=.05;tick(s,.05,fx)}
+ while(acc>=.05&&page===null){
+  acc-=.05
+  tick(s,.05,fx)
+  if(urgent()&&speed!==1)break
+ }
+ syncSpeed()
  audio.update(s,opened,page,paused)
  if(s.stats.mined>=lastIncome+5){
   lastIncome=s.stats.mined;fly(1,'gold','coin')

@@ -1,6 +1,6 @@
 ﻿import test from 'node:test'
 import assert from 'node:assert/strict'
-import {newGame,cap,queue,risk,act,tick,day,tasksFor,LIMIT,available,elders,old,portalPool,slots,recipes,missing,ending,income} from './sim.mjs'
+import {populationFlow,heatTier,newGame,cap,queue,risk,act,tick,day,tasksFor,LIMIT,available,elders,old,portalPool,slots,recipes,missing,ending,income} from './sim.mjs'
 import {restore} from './save.mjs'
 
 function fresh(){
@@ -78,9 +78,14 @@ test('兵营插队、画饼、暴走、传送分流和敲锣',()=>{
  const s=fresh()
  s.heat=68;advance(s,.1);assert.equal(queue(s,2).length,2)
  act(s,'pie');s.heat=75;advance(s,4);assert.equal(queue(s,2).length,2)
- s.heat=91;advance(s,.1);assert(s.rush);assert.equal(queue(s,4).length,12)
- act(s,'deliver',10);assert.equal(queue(s,4).length,9);assert.equal(s.genes[2],3)
- act(s,'gong');assert(!s.rush);assert(s.people.every(p=>p.stun===5&&p.job===0))
+ s.heat=100;advance(s,4.95);assert(!s.rush);assert.equal(queue(s,4).length,0)
+ advance(s,.05);assert(s.rush);assert.equal(queue(s,4).length,3)
+ act(s,'deliver',10);assert.equal(queue(s,4).length,0);assert.equal(s.genes[2],3)
+ advance(s,.1)
+ const runners=queue(s,4)
+ assert.equal(runners.length,3)
+ act(s,'gong');assert(!s.rush);assert(runners.every(p=>p.stun===5&&p.job===0))
+ assert.equal(s.stats.stopped,1);assert.equal(s.calm,10)
  advance(s,6);assert.equal(s.genes[3],0)
 })
 test('自然老死降狂热，荣耀献祭产出信仰，成年体暴走不能刷信仰',()=>{
@@ -88,8 +93,58 @@ test('自然老死降狂热，荣耀献祭产出信仰，成年体暴走不能�
  advance(s,.05);assert(s.heat<24)
  act(s,'offer');advance(s,2)
  assert.equal(s.genes[3],2);assert.equal(s.spores,14)
- s.heat=99;advance(s,2)
+ s.heat=100;advance(s,7)
  assert.equal(s.genes[3],2);assert.equal(s.stats.panic,1)
+})
+test('各档矿产、预警需满百分百、画饼取消预警',()=>{
+ const s=fresh()
+ for(const [h,m] of [[19,.8],[20,1],[40,1.3],[65,1.6],[80,2],[90,2]]){
+  s.heat=h;assert.equal(heatTier(s)[1],m)
+ }
+ advance(s,6);assert.equal(s.warning,5);assert(!s.rush)
+ act(s,'pie');assert.equal(s.warning,0)
+ s.heat=100;advance(s,4);assert(!s.rush)
+ const loaded=restore(JSON.stringify(s))
+ advance(loaded,1);assert(loaded.rush)
+ loaded.heat=70;advance(loaded,.05)
+ assert(!loaded.rush);assert.equal(queue(loaded,4).length,0)
+ loaded.heat=100;advance(loaded,9);assert.equal(loaded.warning,0)
+})
+test('暴走每两秒最多一人，普通保三名成年体，苦难可灭族',()=>{
+ for(const hard of [true,false]){
+  const s=fresh()
+  s.hard=hard;s.auto=false;s.people=s.people.filter(p=>!old(p))
+  s.heat=100;advance(s,6.6)
+  assert.equal(s.stats.panic,1)
+  advance(s,1.85);assert.equal(s.stats.panic,1)
+  advance(s,.15);assert.equal(s.stats.panic,2)
+  advance(s,17)
+  assert.equal(s.people.length,hard?0:3)
+  assert.equal(queue(s,4).length,0)
+ }
+})
+test('四分之一人口时孵化翻倍、降温、暂停自动交付，流水只记最近一分钟',()=>{
+ const s=fresh()
+ s.people=available(s).slice(0,4);s.heat=68
+ s.autoPortal=true;s.portalKeep=0
+ advance(s,2.45);assert.equal(s.people.length,4);assert(s.heat<68)
+ advance(s,.05);assert.equal(s.people.length,5)
+ s.autoPortal=false;s.auto=false;s.gate=true
+ act(s,'deliver',10)
+ assert.deepEqual(populationFlow(s),{born:1,left:3,net:-2})
+ advance(s,60)
+ assert.deepEqual(populationFlow(s),{born:0,left:0,net:0})
+})
+test('旧档暴走队列缩短，保留老体，异常人口流水拒绝加载',()=>{
+ const s=fresh()
+ delete s.changes;delete s.warning;delete s.calm
+ s.rush=true;s.heat=95
+ for(const p of s.people)p.job=4
+ const r=restore(JSON.stringify(s))
+ assert.equal(queue(r,4).length,5)
+ assert.deepEqual(r.changes,[])
+ r.changes=[[0,5]]
+ assert.throws(()=>restore(JSON.stringify(r)),/人口流水/)
 })
 test('老体信仰奖励与虔诚、满级祭坛叠加',()=>{
  for(const [level,trait,expected] of [[1,0,2],[2,3,3],[3,0,3],[3,3,4]]){

@@ -69,6 +69,9 @@ const key='for-sake-of-goblin.v2'
   await p.waitForTimeout(470);await shot('guide')
   await click('nav [data-page="2"]')
   assert((await p.textContent('#book')).includes('人力账簿'))
+  assert.match(await p.textContent('#book'),/存活 \/ 容量上限/)
+  assert.match(await p.textContent('#book'),/近 60 秒/)
+  await shot('census')
   await click('.close:visible')
   if(!await p.isDisabled('#gong'))await click('#gong')
   assert(await p.isDisabled('#gong'))
@@ -99,6 +102,45 @@ const key='for-sake-of-goblin.v2'
     await pg.goto(require('url').pathToFileURL(process.cwd()+'/index.html').href)
     return pg
    }
+   for(const blocked of [false,true]){
+    const ctx=await b.newContext()
+    const pg=await ctx.newPage()
+    pg.setDefaultTimeout(6000)
+    await pg.addInitScript(blocked=>{
+     if(blocked)Object.defineProperty(window,'localStorage',{get(){throw Error('blocked')}})
+     else localStorage.setItem('goblin.tycoon.v1','untouched')
+    },blocked)
+    await pg.goto(require('url').pathToFileURL(process.cwd()+'/index.html').href)
+    await pg.click('[data-story=touch]')
+    await pg.click('[data-action=start]')
+    if(blocked){
+     await pg.click('.quest')
+     await pg.click('nav [data-page="1"]')
+     assert.match(await pg.textContent('#book'),/不可用/)
+    }
+    else assert.equal(await pg.evaluate(()=>localStorage.getItem('goblin.tycoon.v1')),'untouched')
+    await ctx.close()
+   }
+   console.log('Legacy key and unavailable storage OK')
+   const legacy=newGame(()=>.15)
+   legacy.started=true;legacy.heat=70;legacy.gate=true
+   delete legacy.calm;delete legacy.warning;delete legacy.changes
+   const alertPage=await go(legacy)
+   await alertPage.click('#pause')
+   await alertPage.click('#speed')
+   await alertPage.click('#speed')
+   assert.equal(await alertPage.textContent('#speed'),'4×')
+   await alertPage.click('.tag[data-open="1"]')
+   await alertPage.click('[data-action="over"]')
+   await alertPage.click('.close:visible')
+   await alertPage.click('#pause')
+   await alertPage.waitForFunction(()=>document.querySelector('#speed').disabled)
+   assert.equal(await alertPage.textContent('#speed'),'1×')
+   await alertPage.locator('#danger').filter({hasText:'预警'}).waitFor({timeout:5000})
+   await alertPage.keyboard.press('e')
+   await alertPage.waitForFunction(()=>!document.querySelector('#speed').disabled)
+   await alertPage.context().close()
+   console.log('Legacy save, 4x warning and gong OK')
    const research=newGame()
    research.started=true;research.gold=200;research.genes=[4,5,3,1]
    const tree=await go(research)
