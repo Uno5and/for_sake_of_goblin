@@ -5,6 +5,15 @@
  --paper:radial-gradient(ellipse at 76% 32%,#fff3c7 0,#ffe0a2 53%,#eeb26a 95%);
  --serif:"STKaiti","KaiTi","SimSun",serif
 }
+.arts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;padding:12px 0}
+.arts .branch{position:static;transform:none;width:100%;height:auto;max-height:none;min-height:65px;display:grid;grid-template-columns:auto 1fr;padding:5px 10px;column-gap:8px}
+.arts strong{grid-row:span 2}
+.arts span,.arts small{white-space:normal}
+@media(max-width:760px){
+ .arts .branch{display:flex;min-height:70px;padding:3px 1px}
+ .research h2 button{min-height:28px}
+}
+
 [hidden]{display:none!important}
 body{margin:0;overflow:hidden;background:#251711;color:var(--cream);font:700 15px/1.45 "Microsoft YaHei",sans-serif;user-select:none}
 canvas,.shade,#veil{position:fixed;inset:0;width:100%;height:100%}

@@ -77,6 +77,8 @@ export function createActors(scene) {
    shade.updateMatrix()
    shadows.setMatrixAt(shadows.count++,shade.matrix)
   }
+  const alarm=ring(scene,0xff4321,0,.095,0,.58,.04)
+  alarm.rotation.x=-pi/2
   const plaza=[]
   for(let row=0;row<11;row++)for(let col=0;col<17;col++){
    const x=(col-8)*.81+(row%2)*.31,z=-2.8+row*.9
@@ -176,6 +178,7 @@ export function createActors(scene) {
     let e=effects[i],t=(clock-e.start)/e.duration
     if(t>=1){e.done();effects.splice(i,1)}else e.frame(t)
    }
+   alarm.visible=false
    for(const mesh of batches)mesh.count=0
    const indices=new Map()
    for(const job of [0,1,2,4])queue(s,job).forEach((p,i)=>indices.set(p.id,i))
@@ -209,6 +212,12 @@ export function createActors(scene) {
      tool.rotation.z=-1+.97*Math.sin(clock*(s.over?18:7)+idx)
     }
     g.scale.setScalar(size)
+    if(s.rioter===p.id){
+     alarm.visible=true
+     alarm.position.set(v.x,.095,v.z)
+     alarm.scale.setScalar(1+.2*Math.sin(time*9))
+     v.y+=.16*Math.abs(Math.sin(time*8))
+    }
     instance(g,a.elder)
    }
    for(const mesh of batches)mesh.instanceMatrix.needsUpdate=true

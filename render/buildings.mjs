@@ -150,7 +150,7 @@ export function buildBuildings(scene) {
     cart.position.z=1.48+Math.sin(time*1.63)*.69
     flags.forEach((f,i)=>{
      f.visible=s.levels[i]>1;f.rotation.y=Math.sin(time*3)*.2
-     bases[i].scale.y=1+(s.levels[i]-1)*.065
+     bases[i].scale.y=1+Math.min(4,s.levels[i]-1)*.065
     })
     highlight.visible=Number.isInteger(selected)&&selected>=0&&selected<5
     if(highlight.visible)highlight.position.set(sites[selected][2],.14,sites[selected][3])

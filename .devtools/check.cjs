@@ -37,6 +37,7 @@ const key='for-sake-of-goblin.v2'
   await p.waitForFunction(()=>window.peak()>.001)
   console.log('Audio signal, mute and resume OK')
   await click('#pause')
+  assert(await p.isHidden('#pie'));assert(await p.isHidden('#coolant'))
   for(const [x,y,name] of [[324,451,'腐土坑'],[377,191,'矿坑'],[888,202,'兵营'],[640,333,'祭坛'],[975,435,'传送门']]){
    await p.mouse.click(x,y)
    assert.match(await p.locator('h2').textContent(),new RegExp(name))
@@ -123,6 +124,7 @@ const key='for-sake-of-goblin.v2'
    }
    console.log('Legacy key and unavailable storage OK')
    const crowd=newGame(()=>.15)
+   crowd.tech[11]=crowd.tech[2]=true
    crowd.started=true;crowd.gold=2500;crowd.spores=110
    for(let i=0;i<4;i++)act(crowd,'upgrade',0)
    for(let i=0;i<900;i++)tick(crowd,.05,()=>{},()=>.99)
@@ -156,10 +158,43 @@ const key='for-sake-of-goblin.v2'
    assert.match(await village.textContent('#book'),/历史最高存活100 人/)
    await village.context().close()
    console.log('100 people, growth and management persistence OK')
+   const unlock=newGame(()=>.15)
+   unlock.started=true;unlock.gold=1000;unlock.genes.fill(10)
+   const gates=await go(unlock)
+   gates.setDefaultTimeout(9000)
+   await gates.click('#pause')
+   await gates.click('.tag[data-open="2"]')
+   assert.equal(await gates.locator('[data-action=war]').count(),1)
+   await gates.screenshot({path:'.devtools/camp.jpg'})
+   await gates.click('[data-tab="16"]')
+   await gates.click('[data-node="16"]')
+   await gates.click('[data-action=resolve][data-n="0"]')
+   for(const i of [19,20]){
+    await gates.click('[data-node="'+i+'"]')
+    await gates.click('[data-action=resolve][data-n="1"]')
+   }
+   await gates.screenshot({path:'.devtools/arts-wide.jpg'})
+   await gates.click('.close:visible')
+   assert(await gates.isVisible('#pie'));assert(await gates.isVisible('#coolant'))
+   await gates.click('.tag[data-open="2"]')
+   assert.equal(await gates.locator('[data-action=war]').count(),2)
+   await gates.context().close()
+   const anger=newGame(()=>.15)
+   anger.started=true;anger.rioter=anger.people[7].id;anger.strike=5;anger.attacks=3
+   const mob=await go(anger)
+   await mob.locator('#danger').filter({hasText:'暴乱'}).waitFor({timeout:6000})
+   await mob.keyboard.press('e')
+   await mob.waitForFunction(()=>!document.querySelector('#danger').textContent.includes('暴乱'))
+   await mob.context().close()
+   console.log('Research gates, skill bar and riot OK')
    const legacy=newGame(()=>.15)
+   legacy.tech=legacy.tech.slice(0,11)
+   legacy.lineage.cycles=1;legacy.lineage.points=4
+   legacy.war=3
    legacy.started=true;legacy.heat=70;legacy.gate=true
    delete legacy.calm;delete legacy.warning;delete legacy.changes
    const alertPage=await go(legacy)
+   assert(await alertPage.isVisible('#pie'));assert(await alertPage.isVisible('#coolant'))
    await alertPage.click('#pause')
    await alertPage.click('#speed')
    await alertPage.click('#speed')
@@ -177,6 +212,7 @@ const key='for-sake-of-goblin.v2'
    console.log('Legacy save, 4x warning and gong OK')
    const shipment=newGame(()=>.15)
    shipment.started=true;shipment.time=45;shipment.heat=70;shipment.gong=16
+   shipment.tech[19]=shipment.tech[20]=true
    shipment.gate=true;shipment.spirits=10
    const portal=await go(shipment)
    portal.setDefaultTimeout(9000)
@@ -195,7 +231,7 @@ const key='for-sake-of-goblin.v2'
    await portal.setViewportSize({width:390,height:844})
    await portal.screenshot({path:'.devtools/coolant.jpg'})
    await portal.click('#coolant')
-   assert(await portal.isHidden('#coolant'))
+   assert(await portal.isDisabled('#coolant'))
    assert(await portal.isEnabled('#gong'))
    await portal.click('#hall')
    await portal.screenshot({path:'.devtools/hall.jpg'})
@@ -214,6 +250,11 @@ const key='for-sake-of-goblin.v2'
    assert.equal(await tree.locator('.branch').count(),11)
    assert.equal(await tree.locator('.tree>svg path').count(),10)
    await tree.click('.branch.ready[data-node="1"]')
+   await tree.locator('[data-action=resolve]').first().waitFor()
+   await tree.waitForTimeout(400)
+   await tree.screenshot({path:'.devtools/gene-story.jpg'})
+   await tree.reload()
+   await tree.click('[data-action=resolve][data-n="1"]')
    assert.equal(await tree.textContent('#g3'),'0')
    await tree.click('.branch.lit[data-node="1"]')
    await tree.click('.branch.locked[data-node="10"]')
@@ -221,7 +262,11 @@ const key='for-sake-of-goblin.v2'
    await tree.screenshot({path:'.devtools/research.jpg'})
    await tree.setViewportSize({width:390,height:844})
    await tree.click('.branch.ready[data-node="0"]')
+   await tree.click('[data-action=resolve][data-n="0"]')
    assert.equal(await tree.locator('.branch.lit').count(),2)
+   await tree.click('[data-tab="11"]')
+   assert.equal(await tree.locator('.arts .branch').count(),10)
+   await tree.screenshot({path:'.devtools/arts.jpg'})
    await tree.reload()
    await tree.click('.tag[data-open="4"]')
    assert(await tree.isDisabled('[data-action="pray"]'))
@@ -231,7 +276,7 @@ const key='for-sake-of-goblin.v2'
    await tree.context().close()
    console.log('Prayer, research links, mobile activation and save/load OK')
    for(const won of [false,true]){
-    const s=newGame();s.started=true;s.time=1979.85;s.nextEvent=2000;s.tasks=tasksFor(33);s.ritual=won?.15:0
+    const s=newGame();s.started=true;s.time=1979.85;s.nextEvent=2000;s.tasks=tasksFor(33);s.ritual=won?.15:0;s.odds=100
     const pg=await go(s)
     await pg.getByText(won?'神的第一口呼吸':'最后一份祭品').waitFor({timeout:5000})
     await pg.waitForTimeout(500)

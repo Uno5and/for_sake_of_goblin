@@ -1,3 +1,5 @@
+import {arts,mineBonus} from './advances.mjs'
+export * from './advances.mjs'
 export const DAY=60, DAYS=33, LIMIT=DAY*DAYS, RITUAL=30
 export const day=s=>Math.min(DAYS,Math.floor(s.time/DAY)+1)
 export const sites=[
@@ -5,7 +7,7 @@ export const sites=[
  ['兵营','#ff6952',5,-4.7],['传送门','#e1a0ff',6.75,4.1],
  ['祭坛','#51f4d1',0,.25],['铜锣','#ffcc35',2.12,.95]
 ]
-export const levelCaps=[5,3,3,3,3]
+export const levelCaps=[10,10,10,10,10]
 export const genes=['劳动','战斗','交易','信仰']
 export const prayer={gold:40,faith:2}
 export const offeringFaith=(s,p)=>2+Number(s.levels[4]>=3)+Number(p?.trait===3)+Number(s.path==='faith')
@@ -30,7 +32,8 @@ export const recipes=[
  ['羊群基因',[0,0,4,3],120,'画饼额外降低 10 狂热',[3]],
  ['不朽血脉',[16,0,12,9],500,'新孵化的成年体延寿 20 秒',[0,4]],
  ['混沌血脉',[0,22,12,9],500,'暴走中成年体献祭返还 1 孢子',[1,6]],
- ['禁忌基因',[28,30,24,18],1200,'开启造神仪式',[8,9]]
+ ['禁忌基因',[28,30,24,18],1200,'开启造神仪式',[8,9]],
+ ...arts
 ]
 export function missing(s,i){
  const [,cost,g,,deps]=recipes[i],need=deps.filter(k=>!s.tech[k]).map(k=>recipes[k][0])
@@ -70,15 +73,15 @@ export function heatTier(s){
 export const old=p=>p.age>=p.mature
 export const life=p=>Math.max(0,Math.ceil(p.mature+35-p.age))
 const capacities=[0,20,32,50,75,100]
-export const cap=s=>capacities[s.level]
-export const batchSize=s=>[0,1,2,3,4,5][s.level]
+export const cap=s=>capacities[Math.min(5,s.level)]
+export const batchSize=s=>s.level
 export const compost={gold:40,spores:5}
 export const policies=[
  {id:'rotate',name:'矿坑监工',level:1,cost:90,desc:'疲劳达到 35% 时由排队矿工或休息完的空闲成年体接班。'},
  {id:'placate',name:'萨满助理',level:2,cost:140,desc:'狂热达到 80% 自动画饼，每次 15 金币，保留 40 金币。'},
  {id:'bell',name:'自动铜锣',level:3,cost:240,desc:'暴走时自动敲锣，与手动共用 20 秒冷却。'}
 ]
-export const slots=s=>s.levels[1]+2
+export const slots=s=>Math.min(5,s.levels[1]+2)
 export const recovering=s=>s.people.length<=cap(s)/4
 export const hatchTime=s=>(recovering(s)?2.5:5)/(1+.35*(s.level-1))/(s.tech[2]?1.4:1)/(1+s.lineage.fertility*.08)
 export const price=(s,i=0)=>i===0?s.level*80:s.levels[i]*120
@@ -86,7 +89,7 @@ export const queue=(s,j)=>s.people.filter(p=>p.job===j).sort((a,b)=>a.order-b.or
 export const available=s=>queue(s,0).filter(p=>!old(p)&&!p.stun&&!p.safe)
 export const elders=s=>queue(s,0).filter(p=>old(p)&&!p.stun).sort((a,b)=>life(a)-life(b))
 export const risk=(s,p)=>(.004+p.work*.0011)*(s.over?4:1)*(s.heat>=80?1.25:1)
-export const income=(s,p)=>s.rest||p.travel?0:(s.over?3:1)*(s.tech[0]?2:1)*heatTier(s)[1]*(s.path==='industry'?1.35:1)*(p.trait===0||p.trait===5&&s.over?1.5:1)
+export const income=(s,p)=>s.rest||p.travel?0:(s.over?3:1)*(1+mineBonus(s)/100)*(s.tech[0]?2:1)*heatTier(s)[1]*(s.path==='industry'?1.35:1)*(p.trait===0||p.trait===5&&s.over?1.5:1)
 export const portalPool=s=>[4,0,2,1].flatMap(j=>s.sources[j]?queue(s,j):[]).filter(p=>!old(p)&&!p.stun&&!p.safe)
 export const tradeGenes=(s,t)=>t.reward+Number(s.path==='trade')
 export const payment=(s,t,list=portalPool(s))=>Math.round(t.pay*(s.path==='trade'?1.3:1)*(s.tech[3]?1.3:1)*(1+.15*(s.levels[3]-1)))+list.slice(0,t.count).filter(p=>p.trait===6).length*20

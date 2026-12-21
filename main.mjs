@@ -1,4 +1,4 @@
-import {paths,special,nextCampaign,growth,alerting,canRush,recovering,sites,genes,cap,old,queue,elders,act,tick,day,DAY,LIMIT,heatTier,hatchTime,income,slots,milestones,ending,life} from './sim.mjs'
+import {skills,idleWarning,paths,special,nextCampaign,growth,alerting,canRush,recovering,sites,genes,cap,old,queue,elders,act,tick,day,DAY,LIMIT,heatTier,hatchTime,income,slots,milestones,ending,life} from './sim.mjs'
 import {resize,draw,visual,hit,project,view} from './world.mjs'
 import {icon} from './icons.mjs'
 import {panelHTML} from './panels.mjs'
@@ -37,7 +37,7 @@ function fly(i,target,k){
  motion.onfinish=()=>m.remove()
 }
 function fx(type,p){
- visual(type,p)
+ visual(type==='victims'||type==='suicides'?'shame':type,p)
  if(type==='flat')fly(1,'g0','pick')
  if(type==='blast')fly(2,'g1','sword')
  if(type==='export')fly(3,'g2','coinGene')
@@ -45,6 +45,9 @@ function fx(type,p){
  const lines={blast:'壮烈下班！',flat:'压成了工牌！',shame:'竟然寿终正寝！',sacrifice:old(p)?'无上荣耀！':'神拒绝签收',cut:'让我先死！',survive:'竟然活着回来了！',over:'自愿加班 ×3',birth:'成年体 +1',export:'已传送',dawn:'新委托 ×3'}
  if(type==='sacrifice'&&old(p))lines.sacrifice+=' 信仰 +'+offeringFaith(s,p)
  if(lines[type]&&type!=='export')floater(({blast:2,flat:1,cut:2,over:1,survive:2,birth:0,dawn:3})[type]??4,lines[type])
+ if(type==='failed'){notice('造神失败 · 研究保留，可重试');audio.play('lost')}
+ if(type==='riot')audio.play('rush')
+ if(type==='suicides'||type==='victims')audio.play('shame')
  if(type==='eventSpecial')notice('传送门特派出现 · 限时 45 秒')
  audio.play(type==='eventSpecial'?'delivery':type)
  if(type==='event'||type==='god'||type==='lost'){save();showBook(type==='event'?'event':'end')}
@@ -102,17 +105,20 @@ function hud(){
  const countdown=Math.ceil(5-s.warning)
  const alert=countdown?'预警 '+countdown+' 秒 · 满 100% 后暴走':'预警 · 100% 将暴走'
  let message=''
- if(s.rush)message=!s.gong?'暴走！快敲铜锣 [E]':s.coolant?'暴走！使用冷却剂 [R]':'暴走 · 铜锣冷却 '+Math.ceil(s.gong)+' 秒'
+ const bored=s.people.filter(p=>!p.job&&p.idle>=idleWarning)
+ if(s.rioter)message='暴乱 #'+s.rioter+' · '+Math.ceil(s.strike)+' 秒后袭击 · '+(s.gong?'派工制止':'敲锣 [E]')
+ else if(s.rush)message=!s.gong?'暴走！快敲铜锣 [E]':s.coolant?'暴走！使用冷却剂 [R]':'暴走 · 铜锣冷却 '+Math.ceil(s.gong)+' 秒'
  else if(alerting(s))message=alert+' [Q/E]'
  else if(!s.people.length)message='底肥自救 · '+Math.ceil(8-s.rescue)+' 秒'
- else if(s.ritual)message='造神还需 '+Math.ceil(s.ritual)+' 秒'+(s.people.length<3?' · 不足 3 人，仪式暂停':'')
+ else if(bored.length)message=bored.length+' 人无聊 · 派工或敲锣 [E]'
+ else if(s.ritual)message='造神 '+s.odds+'% · 还需 '+Math.ceil(s.ritual)+' 秒'+(s.people.length<3?' · 不足 3 人，仪式暂停':'')
  else if(remaining<=120)message='最后 '+remaining+' 秒！'
  else if(s.calm)message='冷静期 · '+Math.ceil(s.calm)+' 秒'
  else if(recovering(s))message='人口恢复 · '+(s.auto&&s.spores&&s.people.length<s.target?'孵化速度 ×2':hatch)
  else if(canRush(s))message='狂热高涨 · 警惕插队'
  else if(aged.some(p=>life(p)<=9))message='有老体即将自然死亡'
  set('danger',message)
- document.body.classList.toggle('rush',s.rush||alerting(s))
+ document.body.classList.toggle('rush',urgent())
  set('pieInfo',s.pie?'冷却 '+Math.ceil(s.pie)+'s':'15 金币 · −'+(s.tech[7]?32:22))
  set('gongInfo',s.gong?'冷却 '+Math.ceil(s.gong)+'s':'震晕 · −38')
  const flow=growth(s)
@@ -123,8 +129,10 @@ function hud(){
  }
  const path=paths.find(p=>p.id===s.path)
  set('hall',(path?.name||'选择流派')+' · 英灵 '+s.spirits+' ›')
- $('coolant').hidden=!s.coolant
- set('coolant','冷却剂 ×'+s.coolant)
+ $('pie').hidden=!s.tech[skills.pie]
+ $('coolant').hidden=!s.tech[skills.coolant]
+ $('coolant').disabled=!s.coolant||s.frost>0
+ set('coolant',s.frost?'冷却 '+Math.ceil(s.frost)+'s':'冷却剂 ×'+s.coolant)
  set('journal','✦  '+s.log[0])
  for(const k of ['pie','gong'])$(k).disabled=s[k]>0
  const counts=['Lv.'+s.level+' · '+hatch,Math.min(slots(s),miners.length)+'/'+slots(s)+(miners.length>slots(s)?' 排'+(miners.length-slots(s)):''),'待战 '+queue(s,2).length,s.tasks.filter(t=>!t.done).length+' 单','老体 '+elders(s).length]
@@ -158,7 +166,7 @@ function showBook(id){
  document.body.classList.toggle('reading',id!==null)
 }
 function closeBook(){
- if(!s.started||s.event>=0)return
+ if(!s.started||s.event>=0||s.story>=0)return
  showBook(ending(s)?'end':null)
 }
 function open(i){
@@ -171,12 +179,17 @@ function open(i){
  dirty=true;panel();$('panel').scrollTop=0
 }
 function action(key,n){
- if(page!==null&&!['choose','start','bless'].includes(key))return
+ if(page!==null&&!['choose','start','bless','resolve'].includes(key))return
  const msg=act(s,key,n,fx)
  if(['mine','fight','craft'].includes(key)&&(!msg||msg.startsWith('已调派')||msg.startsWith('合成成功')))audio.play(key)
+ if(s.story>=0){tab=s.story;showBook('gene');save();return}
+ if(key==='resolve'){
+  const focus=tab
+  showBook(null);open(6);tab=focus
+ }
  if(key==='bless')showBook('lineage')
  if(key==='start'||key==='choose'&&s.event<0)showBook(null)
- if(msg)notice(msg)
+ if(msg&&key!=='resolve')notice(msg)
  syncSpeed()
  dirty=true;save();hud()
 }
@@ -247,9 +260,9 @@ addEventListener('keydown',e=>{
  if(e.code==='Space'){e.preventDefault();$('pause').click()}
  if(e.code==='KeyE')$('gong').click()
  if(e.code==='KeyR'&&s.coolant)$('coolant').click()
- if(e.code==='KeyQ')$('pie').click()
+ if(e.code==='KeyQ'&&s.tech[skills.pie])$('pie').click()
 })
-const urgent=()=>alerting(s)||s.rush
+const urgent=()=>alerting(s)||s.rush||!!s.rioter
 function syncSpeed(){
  if($('speed').disabled!==urgent())$('speed').disabled=urgent()
  if(urgent()&&speed!==1){
@@ -279,7 +292,8 @@ function loop(t){
 }
 controls();hud();resize();layout()
 if(s.won)visual('god',4)
-showBook(ending(s)?'end':s.event>=0?'event':s.started?null:s.lineage.cycles?'lineage':'intro')
+if(s.story>=0)tab=s.story
+showBook(ending(s)?'end':s.story>=0?'gene':s.event>=0?'event':s.started?null:s.lineage.cycles?'lineage':'intro')
 if(s.recovered)notice('旧数据异常，原文已备份，已开启新局。')
 if(!store.stored)notice('本机存储不可用，本局无法自动保存。')
 requestAnimationFrame(loop)
