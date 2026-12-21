@@ -1,4 +1,4 @@
-import {growth,alerting,canRush,recovering,newGame,sites,genes,cap,old,queue,elders,act,tick,day,DAY,LIMIT,heatTier,hatchTime,income,slots,milestones,ending,life} from './sim.mjs'
+import {paths,special,nextCampaign,growth,alerting,canRush,recovering,sites,genes,cap,old,queue,elders,act,tick,day,DAY,LIMIT,heatTier,hatchTime,income,slots,milestones,ending,life} from './sim.mjs'
 import {resize,draw,visual,hit,project,view} from './world.mjs'
 import {icon} from './icons.mjs'
 import {panelHTML} from './panels.mjs'
@@ -45,7 +45,8 @@ function fx(type,p){
  const lines={blast:'壮烈下班！',flat:'压成了工牌！',shame:'竟然寿终正寝！',sacrifice:old(p)?'无上荣耀！':'神拒绝签收',cut:'让我先死！',survive:'竟然活着回来了！',over:'自愿加班 ×3',birth:'成年体 +1',export:'已传送',dawn:'新委托 ×3'}
  if(type==='sacrifice'&&old(p))lines.sacrifice+=' 信仰 +'+offeringFaith(s,p)
  if(lines[type]&&type!=='export')floater(({blast:2,flat:1,cut:2,over:1,survive:2,birth:0,dawn:3})[type]??4,lines[type])
- audio.play(type)
+ if(type==='eventSpecial')notice('传送门特派出现 · 限时 45 秒')
+ audio.play(type==='eventSpecial'?'delivery':type)
  if(type==='event'||type==='god'||type==='lost'){save();showBook(type==='event'?'event':'end')}
 }
 document.querySelectorAll('[data-icon]').forEach(m=>m.innerHTML=icon(m.dataset.icon))
@@ -101,7 +102,7 @@ function hud(){
  const countdown=Math.ceil(5-s.warning)
  const alert=countdown?'预警 '+countdown+' 秒 · 满 100% 后暴走':'预警 · 100% 将暴走'
  let message=''
- if(s.rush)message=s.gong?'暴走 · 铜锣冷却 '+Math.ceil(s.gong)+' 秒':'暴走！快敲铜锣 [E]'
+ if(s.rush)message=!s.gong?'暴走！快敲铜锣 [E]':s.coolant?'暴走！使用冷却剂 [R]':'暴走 · 铜锣冷却 '+Math.ceil(s.gong)+' 秒'
  else if(alerting(s))message=alert+' [Q/E]'
  else if(!s.people.length)message='底肥自救 · '+Math.ceil(8-s.rescue)+' 秒'
  else if(s.ritual)message='造神还需 '+Math.ceil(s.ritual)+' 秒'+(s.people.length<3?' · 不足 3 人，仪式暂停':'')
@@ -120,12 +121,19 @@ function hud(){
   set(id,(n>0?'+':'')+n)
   $(id).classList.toggle('decline',n<0)
  }
+ const path=paths.find(p=>p.id===s.path)
+ set('hall',(path?.name||'选择流派')+' · 英灵 '+s.spirits+' ›')
+ $('coolant').hidden=!s.coolant
+ set('coolant','冷却剂 ×'+s.coolant)
  set('journal','✦  '+s.log[0])
  for(const k of ['pie','gong'])$(k).disabled=s[k]>0
  const counts=['Lv.'+s.level+' · '+hatch,Math.min(slots(s),miners.length)+'/'+slots(s)+(miners.length>slots(s)?' 排'+(miners.length-slots(s)):''),'待战 '+queue(s,2).length,s.tasks.filter(t=>!t.done).length+' 单','老体 '+elders(s).length]
+ const mission=special(s)
+ tags[3].classList.toggle('expressing',mission.active)
+ if(mission.active)counts[3]='特派 '+mission.left+'s'
  for(const [i,enabled] of [false,s.autoMine,s.autoCamp,s.autoPortal].entries()){
   tags[i].dataset.auto=String(enabled)
-  if(enabled)counts[i]+=' · 自动'
+  if(enabled&&!(i===3&&mission.active))counts[i]+=' · 自动'
  }
  tags.forEach((m,i)=>{m.lastChild.textContent=counts[i];m.classList.toggle('active',opened===i)})
  $('paused').hidden=!paused||page!==null;panel()
@@ -156,15 +164,17 @@ function closeBook(){
 function open(i){
  if(ending(s))return
  if(page!==null)showBook(null)
+ $('notice').textContent=''
  if(i===5)i=4
  opened=i===opened?-1:i
  tab=i===6?(readyNodes(s)[0]??0):i===4&&s.tech[10]?2:0
  dirty=true;panel();$('panel').scrollTop=0
 }
 function action(key,n){
- if(page!==null&&!['choose','start'].includes(key))return
+ if(page!==null&&!['choose','start','bless'].includes(key))return
  const msg=act(s,key,n,fx)
  if(['mine','fight','craft'].includes(key)&&(!msg||msg.startsWith('已调派')||msg.startsWith('合成成功')))audio.play(key)
+ if(key==='bless')showBook('lineage')
  if(key==='start'||key==='choose'&&s.event<0)showBook(null)
  if(msg)notice(msg)
  syncSpeed()
@@ -209,10 +219,12 @@ document.addEventListener('click',e=>{
   if(d.story==='touch')showBook('arrival')
   if(d.story==='close')closeBook()
   if(d.story==='reset')showBook('reset')
-  if(d.story==='restart'){
-   s=newGame();save()
+  if(d.story==='restart'||d.story==='rebirth'){
+   s=nextCampaign(s,d.story==='rebirth')
+   paused=false;speed=1;lastIncome=0
+   save()
    if(store.stored)location.reload()
-   else showBook('intro')
+   else showBook(s.lineage.cycles?'lineage':'intro')
   }
   if(b.id==='pause')paused=!paused
   if(b.id==='speed')speed=speed===1?2:speed===2?4:1
@@ -234,6 +246,7 @@ addEventListener('keydown',e=>{
  if(page!==null)return
  if(e.code==='Space'){e.preventDefault();$('pause').click()}
  if(e.code==='KeyE')$('gong').click()
+ if(e.code==='KeyR'&&s.coolant)$('coolant').click()
  if(e.code==='KeyQ')$('pie').click()
 })
 const urgent=()=>alerting(s)||s.rush
@@ -266,7 +279,7 @@ function loop(t){
 }
 controls();hud();resize();layout()
 if(s.won)visual('god',4)
-showBook(ending(s)?'end':s.event>=0?'event':s.started?null:'intro')
+showBook(ending(s)?'end':s.event>=0?'event':s.started?null:s.lineage.cycles?'lineage':'intro')
 if(s.recovered)notice('旧数据异常，原文已备份，已开启新局。')
 if(!store.stored)notice('本机存储不可用，本局无法自动保存。')
 requestAnimationFrame(loop)

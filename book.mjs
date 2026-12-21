@@ -1,4 +1,4 @@
-import {growth,populationFlow,day,LIMIT,milestones,events,old,queue,life,available,cap,traits,nameOf,genes} from './sim.mjs'
+import {reward,blessings,growth,populationFlow,day,LIMIT,milestones,events,old,queue,life,available,cap,traits,nameOf,genes} from './sim.mjs'
 import {openButton,actButton} from './panels.mjs'
 const pair=(a,b)=>'<div class="pair"><span>'+a+'</span><strong>'+b+'</strong></div>'
 const art=(n,caption)=>'<div class="print"><div class="art frame'+n+'"></div></div><div class="caption">◆　'+caption+'　◆</div>'
@@ -8,15 +8,27 @@ const page=(i,t)=>'<button data-page="'+i+'">'+t+'</button>'
 const spread=(left,right)=>'<div class="leaf">'+left+'</div><div class="leaf">'+right+'</div>'
 export function bookHTML(pageId,s,stored){
  const stats=s.stats
- const summary=pair('部落存续','第 '+day(s)+' 天')+pair('孵化成年体',stats.born)+pair('传送委托',stats.orders+' 单 · '+stats.export+' 人')+pair('矿坑总收入',stats.mined)+pair('传送总收入',stats.coins)+pair('矿难 / 战死',stats.flat+' / '+stats.blast)+pair('荣耀献祭 / 自然老死',stats.offer+' / '+stats.shame)+pair('暴走 / 成功镇压',stats.stampede+' / '+stats.stopped)+pair('暴走献祭',stats.panic)
+ const summary=pair('部落存续','第 '+day(s)+' 天')+pair('孵化成年体',stats.born)+pair('传送委托',stats.orders+' 单 · '+stats.export+' 人')+pair('矿坑总收入',stats.mined)+pair('传送总收入',stats.coins)+pair('矿难 / 战死',stats.flat+' / '+stats.blast)+pair('荣耀献祭 / 自然老死',stats.offer+' / '+stats.shame)+pair('暴走 / 成功镇压',stats.stampede+' / '+stats.stopped)+pair('暴走献祭',stats.panic)+pair('特派交付',s.specialOrders+' 单 · '+s.specialPeople+' 人')+pair('英灵 / 冷却剂',s.spirits+' / '+s.coolant)
  if(pageId==='intro')return spread(art(0,'考古日志 · 最后一页'),heading('序章　遗址深处','为了哥布林！')+'<div class="english">For sake of Goblin!</div><p>我是一名考古学家。那天，岩壁后方露出一道缝隙。尽头是一座废弃的祭坛，石台上的书竟没有沾上一粒灰。</p><p>封皮上有四个字，我确定自己从没学过这种文字，却偏偏认得它。</p><blockquote>「萨满之书」</blockquote><div class="choices">'+choice('touch','触碰那本书　➜')+actButton('start','跳过序章',0)+'</div>')
  if(pageId==='arrival')return spread(art(1,'部落历 · 第一天'),heading('第一卷　误认','“萨满回来了！”')+'<p>指尖碰到封印，脚下的石板消失了。再睁眼时，数十只哥布林跪在我面前，递来一根比我还高的骨杖。</p><p>我刚想解释，书页自己翻开了。</p><blockquote>三十三日之内，培育哥布林之神。若神不至，便拿萨满献祭。</blockquote><p>先点矿坑调派，再把年迈的族人送到祭坛。按 B 查阅萨满之书。</p><div class="choices">'+actButton('start','接过骨杖',0,false,'primary')+actButton('start','苦难 · 狂热增幅 +20%',1)+'</div>')
- if(pageId==='end')return spread(art(s.won?2:3,s.won?'神降 · 归途':'血月 · 第三十三夜'),heading('终章 · '+(s.won?'造神成功':'造神失败'),s.won?'神的第一口呼吸':'最后一份祭品')+(s.won?'<p>哥布林之神从石台上站起。族人欢呼着迎了上去。神俯下身，轻轻吹灭了祭坛的火。</p><p>连同所有屋舍、山谷和整个部落。</p><p>我倒在现世那座废弃的祭坛前。录音笔只过去了一秒。回放里，成百上千个声音在喊：“为了哥布林！”</p>':'<p>第三十三天的最后一缕光熄灭了。祭坛空空如也。</p><p>“书上说，得有一位神，或者一位萨满。”酋长仔细念了两遍，向我郑重地道了谢。</p><p>哥布林们杀死了我。那本书合上了，等待下一位考古学家。</p>')+pair('第 '+day(s)+' 天 · '+(s.hard?'苦难':'普通'),'研究 '+s.tech.filter(Boolean).length+' / '+s.tech.length)+'<div class="choices">'+page(2,'部落档案')+choice('restart','再读一遍')+'</div>')
+ if(pageId==='lineage'){
+  const lineage=s.lineage
+  let gifts=heading('第 '+(lineage.cycles+1)+' 世 · 可用祖灵点 '+lineage.points,'萨满轮回')
+  gifts+='<p>每项祝福最多五级，消耗与下一等级相同的祖灵点。未用点数可保留。</p>'
+  for(const [i,b] of blessings.entries()){
+   const rank=lineage[b.id]
+   gifts+=pair(b.name+' '+rank+'/5 · '+b.effect,actButton('bless',rank===5?'满级':'升级 · '+(rank+1)+' 点',i,rank===5||lineage.points<=rank))
+  }
+  gifts+=pair('开局物资',s.gold+' 金币 · '+s.spores+' 孢子')
+  gifts+='<div class="choices">'+actButton('start','普通 · 接过骨杖',0,false,'primary')+actButton('start','苦难 · 狂热增幅 +20%',1)+'</div>'
+  return spread(art(0,'每一世的名字，都留在书里。'),gifts)
+ }
+ if(pageId==='end')return spread(art(s.won?2:3,s.won?'神降 · 归途':'血月 · 第三十三夜'),heading('终章 · '+(s.won?'造神成功':'造神失败'),s.won?'神的第一口呼吸':'最后一份祭品')+(s.won?'<p>哥布林之神从石台上站起。族人欢呼着迎了上去。神俯下身，轻轻吹灭了祭坛的火。</p><p>连同所有屋舍、山谷和整个部落。</p><p>我倒在现世那座废弃的祭坛前。录音笔只过去了一秒。回放里，成百上千个声音在喊：“为了哥布林！”</p>':'<p>第三十三天的最后一缕光熄灭了。祭坛空空如也。</p><p>“书上说，得有一位神，或者一位萨满。”酋长仔细念了两遍，向我郑重地道了谢。</p><p>哥布林们杀死了我。那本书合上了，等待下一位考古学家。</p>')+pair('第 '+day(s)+' 天 · '+(s.hard?'苦难':'普通'),'研究 '+s.tech.filter(Boolean).length+' / '+s.tech.length)+pair('轮回可得','祖灵点 +'+reward(s))+'<p>轮回将重置本局，保留祖灵点和永久祝福。</p><div class="choices">'+page(2,'部落档案')+choice('rebirth','结算并轮回')+'</div>')
  if(pageId==='event'){
   const [title,desc,a,b]=events[s.event]
   return spread(art(1,'今日议事 · 等候裁决'),heading('部落请愿',title)+'<p>'+desc+'</p><blockquote>“萨满说得对。至于萨满说了什么，我们还在等。”</blockquote><div class="choices">'+actButton('choose',a,0,s.event===2&&s.gold<60,'primary')+actButton('choose',b,1)+'</div>')
  }
- if(pageId==='reset')return spread(art(0,'重新开始'),heading('确认','抹去本局记录？')+'<p>本轮战役将从第一天重新开始。旧版的存档保持原样。</p><div class="choices">'+choice('restart','确认重开')+page(0,'返回')+'</div>')
+ if(pageId==='reset')return spread(art(0,'重新开始'),heading('确认','抹去本局记录？')+'<p>本轮战役将从第一天重新开始。本局不结算祖灵点，已有点数、永久祝福和旧版存档均保留。</p><div class="choices">'+choice('restart','确认重开')+page(0,'返回')+'</div>')
  const close='<button class="close" data-story="close">×</button>'
  const nav='<nav>'+['神谕','手册','统计','日志','名册'].map((n,j)=>'<button class="'+(pageId===j?'on':'')+'" data-page="'+j+'">'+n+'</button>').join('')+'</nav>'
  let left=heading('第 '+day(s)+' 天 · '+(s.hard?'苦难':'普通'),'萨满之书'),right=''
@@ -24,7 +36,7 @@ export function bookHTML(pageId,s,stored){
   left+=art(1,'神谕 · 三十三日之约')+'<p>神降之前，先让部落活下去。每个游戏日 60 秒，翻书时暂停。</p>'
   right=heading('剩余 '+Math.ceil(LIMIT-s.time)+' 秒','造神之路')+milestones(s).map(([t,ok,i])=>'<button class="mission" '+(i===5?'data-story="close"':'data-open="'+i+'"')+'>'+(ok?'✓':'◇')+'　'+t+'<span>›</span></button>').join('')
  }else if(pageId===1){
-  left+='<p>腐土坑每只消耗一枚孢子。满员停孵。人口不超过容量的四分之一时，孵化速度翻倍，自动出征和交付暂停，狂热自然下降。零人口时底肥 8 秒复活。成年约 90 秒变老，老体 35 秒后自然死亡。</p><p>矿坑产金，过劳死得劳动基因。兵营战死得战斗基因。传送委托得交易基因，每天仅三单。老体荣耀献祭得信仰和孢子。</p><p>在基因研究中合成禁忌基因，再去祭坛献出 200 金币和一只老体。仪式需维持 3 人且不暴走，必须在第 33 天结束前完成。</p>'
+  left+='<p>腐土坑每只消耗一枚孢子。满员停孵。人口不超过容量的四分之一时，孵化速度翻倍，自动出征和交付暂停，狂热自然下降。零人口时底肥 8 秒复活。成年约 90 秒变老，老体 35 秒后自然死亡。</p><p>矿坑产金，过劳死得劳动基因。兵营战死得战斗基因。每日三单获得交易基因。另有特派从第 45 秒起每 90 秒开放 45 秒。手动交付获得冷却剂，按 R 降温并重置铜锣。老体荣耀献祭得信仰和孢子。</p><p>在基因研究中合成禁忌基因，再去祭坛献出 200 金币和一只老体。仪式需维持 3 人且不暴走，必须在第 33 天结束前完成。</p>'
   right=heading('控制狂热','萨满守则')+pair('低于 20%','矿产 −20%，休息恢复加快')+pair('40% 起','增产 30%，疲劳加快')
   right+=pair('65% 起','增产 60%，抢着出征')+pair('80% 起','产量翻倍，矿难风险和基因收益提高')
   right+=pair('90% 起','预警，自动切到 1 倍速')+pair('达到 100%','预警满 5 秒后暴走')
@@ -32,7 +44,7 @@ export function bookHTML(pageId,s,stored){
   right+='<p>空格暂停，B 翻书，Esc 关闭。拖拽平移，滚轮缩放，⌂ 复位。点击族人查看特性。</p>'+pair('自动保存',stored?'本机浏览器':'不可用，勿关闭页面')+choice('reset','重新开始')
  }else if(pageId===2){
   const flow=growth(s),signed=n=>(n>0?'+':'')+n
-  left+=summary+pair('历史最高存活',s.peak+' 人')
+  left+=summary+pair('轮回 / 可用祖灵点',s.lineage.cycles+' / '+s.lineage.points)+pair('历史最高存活',s.peak+' 人')
   left+=pair('近 60 秒 · 净变化','金币 '+signed(flow.gold)+'　孢子 '+signed(flow.spores))
   const {born,left:departures,net}=populationFlow(s)
   right=heading('部落统计','人力账簿')+pair('存活 / 容量上限',s.people.length+' / '+cap(s))

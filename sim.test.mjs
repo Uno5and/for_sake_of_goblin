@@ -1,6 +1,6 @@
 ﻿import test from 'node:test'
 import assert from 'node:assert/strict'
-import {growth,populationFlow,heatTier,newGame,cap,queue,risk,act,tick,day,tasksFor,LIMIT,available,elders,old,portalPool,slots,recipes,missing,ending,income} from './sim.mjs'
+import {levelCaps,special,nextCampaign,reward,hatchTime,growth,populationFlow,heatTier,newGame,cap,queue,risk,act,tick,day,tasksFor,LIMIT,available,elders,old,portalPool,slots,recipes,missing,ending,income} from './sim.mjs'
 import {restore} from './save.mjs'
 
 function fresh(){
@@ -272,4 +272,101 @@ test('从初始资源正常经营，完成研究与仪式',t=>{
  }
  t.diagnostic('第 '+day(s)+' 天，研究 '+s.tech.filter(Boolean).length+'/'+recipes.length+'，完成 '+s.stats.orders+' 单')
  assert(s.won)
+})
+test('五类建筑封顶不扣款，矿位最多五个',()=>{
+ const s=fresh()
+ s.gold=10000
+ for(const [i,max] of levelCaps.entries()){
+  for(let j=1;j<max;j++)act(s,'upgrade',i)
+  const gold=s.gold
+  assert.equal(act(s,'upgrade',i),'已满级')
+  assert.equal(s.gold,gold)
+ }
+ assert.deepEqual(s.levels,[5,3,3,3,3])
+ assert.equal(slots(s),5);assert.equal(cap(s),100)
+})
+test('特派限时、跨日、防重复、防过期，手动来源与留人限制',()=>{
+ let s=fresh()
+ s.time=44.95
+ assert(!special(s).active)
+ advance(s,.05)
+ const task=special(s)
+ assert(task.active);assert.equal(task.count,3)
+ s.sources.fill(false)
+ act(s,'special',task.id);assert.equal(s.coolant,0)
+ s.sources[0]=true
+ const safe=available(s)[0];act(s,'protect',safe.id)
+ s.time=59.95;advance(s,.05)
+ assert.equal(special(s).id,task.id)
+ act(s,'special',task.id)
+ assert(s.people.includes(safe));assert.equal(s.people.length,9)
+ assert.equal(s.stats.orders,0);assert.equal(s.spirits,0)
+ assert(s.tasks.every(t=>!t.done))
+ s=restore(JSON.stringify(s))
+ act(s,'special',1);assert.equal(s.coolant,1)
+ s.time=90;assert(!special(s).active)
+ s.time=135;assert.equal(special(s).count,4)
+ act(s,'special',1);assert.equal(s.specialOrders,1)
+ s.people=s.people.slice(-6)
+ for(const p of s.people){p.job=0;p.safe=false}
+ act(s,'special',2);assert.equal(s.specialOrders,1)
+ s.time=180;assert(!special(s).active)
+ s.time=225;assert.equal(special(s).count,5)
+})
+test('冷却剂可在铜锣冷却时止暴，自动交付不动特派',()=>{
+ const s=fresh()
+ s.time=45;s.autoPortal=true;s.tasks.forEach(t=>t.done=true)
+ advance(s,1);assert.equal(s.specialOrders,0)
+ act(s,'special',1);s.gong=18;s.heat=100
+ advance(s,5);assert(s.rush)
+ act(s,'coolant')
+ assert.equal(s.gong,0);assert(!s.rush);assert.equal(s.coolant,0)
+ assert.equal(queue(s,4).length,0);assert.equal(s.stats.stopped,1)
+ const heat=s.heat
+ act(s,'coolant');assert.equal(s.heat,heat)
+})
+test('经营流派每日一次，五种专长和死亡兑换',()=>{
+ const s=fresh()
+ act(s,'path',0);act(s,'path',1)
+ assert.equal(s.path,'industry')
+ assert.equal(income(s,queue(s,1)[0]),1.35)
+ advance(s,.05,0);assert.equal(s.spirits,3)
+ s.time=59.95;advance(s,.05);act(s,'path',1)
+ s.battle=0;advance(s,.05,0)
+ assert.equal(s.stats.blast,1);assert.equal(s.genes[1],4);assert.equal(s.spirits,4)
+ const t=fresh()
+ act(t,'path',2);act(t,'deliver',10)
+ assert.equal(t.genes[2],4);assert.equal(t.spirits,0)
+ const f=fresh()
+ act(f,'path',3);act(f,'offer',2);advance(f,4)
+ assert.equal(f.spirits,10);assert.equal(f.genes[3],6)
+ act(f,'tribute',0);assert.equal(f.spirits,0);assert.equal(f.spores,26)
+ act(f,'tribute',0);assert.equal(f.spores,26)
+ const c=fresh()
+ act(c,'path',4);c.heat=100;advance(c,7)
+ assert.equal(c.spirits,4)
+ const before=c.spores;act(c,'gong');assert.equal(c.spores,before+2)
+})
+test('新旧档与轮回，重开不刷点，祝福持久且不会重复结算',()=>{
+ const s=fresh()
+ for(const k of ['lineage','spirits','coolant','path','pathDay','specialOrders','specialPeople','lastSpecial'])delete s[k]
+ const legacy=restore(JSON.stringify(s))
+ assert.equal(reward(legacy),0)
+ assert.equal(nextCampaign(legacy,true),legacy)
+ legacy.lost=true
+ assert.equal(reward(legacy),3)
+ const r=nextCampaign(legacy,true)
+ assert.equal(nextCampaign(r,true),r)
+ for(const i of [0,1,2])act(r,'bless',i)
+ assert.equal(r.lineage.points,0);assert.equal(r.gold,160);assert.equal(r.spores,12)
+ assert(hatchTime(r)<5)
+ const loaded=restore(JSON.stringify(r))
+ act(loaded,'start',0)
+ const reset=nextCampaign(loaded)
+ assert.deepEqual(reset.lineage,r.lineage)
+ assert.equal(reset.gold,160);assert.equal(reset.spores,12)
+ loaded.won=true
+ const win=nextCampaign(loaded,true)
+ assert.equal(win.lineage.cycles,2);assert.equal(win.lineage.points,8)
+ win.lineage.points=-1;assert.throws(()=>restore(JSON.stringify(win)))
 })

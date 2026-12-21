@@ -1,4 +1,6 @@
-import {DAY,LIMIT,RITUAL,day,sites,recipes,missing,old,life,cap,recovering,slots,batchSize,policies,compost,price,queue,available,elders,
+import {defaults,special,paths,spiritsFor,bless,reward} from './legacy.mjs'
+export * from './legacy.mjs'
+import {levelCaps,tradeGenes,DAY,LIMIT,RITUAL,day,sites,recipes,missing,old,life,cap,recovering,slots,batchSize,policies,compost,price,queue,available,elders,
  risk,income,portalPool,payment,record,tasksFor,wars,hatchTime,nameOf,events,prayer,offeringFaith} from './campaign.mjs'
 export * from './campaign.mjs'
 
@@ -6,7 +8,7 @@ export const automationDefaults={
  rotate:0,placate:0,bell:0,autoMine:false,autoCamp:false,autoPortal:false,campTarget:1,portalKeep:2,dispatchWait:0
 }
 export function newGame(random=Math.random){
- const s={...automationDefaults,version:2,gold:120,spores:8,heat:32,level:1,levels:[1,1,1,1,1],people:[],next:0,time:0,hatch:0,rescue:0,
+ const s={...defaults(),...automationDefaults,version:2,gold:120,spores:8,heat:32,level:1,levels:[1,1,1,1,1],people:[],next:0,time:0,hatch:0,rescue:0,
  genes:[0,0,0,0],tech:recipes.map(()=>false),rush:false,gong:0,pie:0,over:0,gate:false,
  battle:7,raid:0,altar:0,won:false,lost:false,ritual:0,rest:0,war:1,limit:6,reserve:2,auto:true,
  target:cap({level:1}),autoOffer:false,prayedDay:0,sources:[true,false,false,false,true],tasks:tasksFor(1),
@@ -21,6 +23,19 @@ export function newGame(random=Math.random){
  }
  record(s,'萨满上任。前任的去向无人愿意透露。')
  return s
+}
+// Commit the reward and reset the run in a single new save.
+export function nextCampaign(s,rebirth=false,random=Math.random){
+ if(!!rebirth!==ending(s))return s
+ const next=newGame(random)
+ next.lineage={...s.lineage}
+ if(rebirth){
+  next.lineage.points+=reward(s)
+  next.lineage.cycles++
+ }
+ next.gold+=40*next.lineage.wealth
+ next.spores+=4*next.lineage.seeds
+ return next
 }
 function spawn(s,age,random){
  const id=++s.next,trait=Math.floor(random()*8)%8
@@ -89,9 +104,9 @@ export const canRush=s=>s.heat>=65&&!recovering(s)&&!s.calm&&!alerting(s)&&!s.ga
 function deliver(s,t,list,fx,automatic=false){
  const gold=payment(s,t,list)
  list.forEach(p=>{remove(s,p);fx('export',p)})
- s.gold+=gold;s.genes[2]+=t.reward;t.done=true
+ s.gold+=gold;s.genes[2]+=tradeGenes(s,t);t.done=true
  s.stats.export+=t.count;s.stats.orders++;s.stats.coins+=gold
- const msg=(automatic?'自动交付 · ':'')+t.title+' · 金币 +'+gold+'，交易 +'+t.reward
+ const msg=(automatic?'自动交付 · ':'')+t.title+' · 金币 +'+gold+'，交易 +'+tradeGenes(s,t)
  record(s,msg);fx('delivery',3)
  return msg
 }
@@ -158,12 +173,50 @@ export function act(s,key,n=1,fx=()=>{}){
 }
 function perform(s,key,n,fx){
  if(ending(s))return
+ if(key==='bless')return bless(s,n)
  if(s.event>=0)return key==='choose'?choose(s,n):'请先裁决部落事件'
  const free=available(s)
  switch(key){
  case 'start':s.started=true;s.hard=!!n;break
+ case 'path':{
+  const path=paths[n]
+  if(!path||s.path===path.id)return
+  if(s.pathDay===day(s))return '明天才能再选流派'
+  s.path=path.id;s.pathDay=day(s)
+  record(s,'部落改奉 · '+path.name)
+  return '已选择 '+path.name}
+ case 'tribute':
+  if(s.spirits<10||![0,1].includes(n))return '需要 10 英灵'
+  s.spirits-=10
+  if(n)s.gold+=50
+  else s.spores+=6
+  return n?'英灵赐下 50 金币':'英灵赐下 6 孢子'
+ case 'special':{
+  const task=special(s)
+  if(!task.active||task.id!==n)return '特派已结束或已交付'
+  const list=portalPool(s).slice(0,task.count)
+  if(list.length<task.count)return '可传送成年体不足'
+  if(s.people.length-task.count<3)return '特派须保留至少 3 名族人'
+  for(const p of list){remove(s,p);fx('export',p)}
+  s.lastSpecial=n;s.specialOrders++;s.specialPeople+=task.count;s.coolant++
+  const msg=task.name+'出发，冷却剂 +1'
+  record(s,msg);fx('delivery',3)
+  return msg}
+ case 'coolant':
+  if(!s.coolant)return '没有冷却剂'
+  if(!s.rush&&!s.gong&&!s.heat)return '无需降温'
+  s.coolant--;s.gong=0
+  heat(s,-38);s.warning=0
+  if(s.rush){
+   s.stats.stopped++
+   if(s.path==='chaos')s.spores+=2
+   settle(s)
+  }
+  fx('pie',4)
+  record(s,'使用冷却剂，狂热 −38，铜锣已就绪。')
+  return '狂热 −38 · 铜锣已就绪'
  case 'upgrade':{
-  if(s.levels[n]>=(n===0?5:3))return '已满级'
+  if(!levelCaps[n]||s.levels[n]>=levelCaps[n])return '已满级'
   if(s.gold<price(s,n))return '金币不足'
   s.gold-=price(s,n);s.levels[n]++
   if(n===0){
@@ -228,7 +281,10 @@ function perform(s,key,n,fx){
   return deliver(s,t,list,fx)}
  case 'gong':
   if(s.gong)return '铜锣冷却中'
-  if(s.rush)s.stats.stopped++
+  if(s.rush){
+   s.stats.stopped++
+   if(s.path==='chaos')s.spores+=2
+  }
   s.gong=20;heat(s,-38)
   if(s.rush)s.calm=10
   s.rush=false;s.warning=0
@@ -294,7 +350,7 @@ export function tick(s,dt,fx=()=>{},random=Math.random){
 }
 function advance(s,dt,fx,random){
  if(ending(s)||s.event>=0)return
- const before=day(s)
+ const before=day(s),previous=s.time
  s.time=Math.min(LIMIT,Math.round((s.time+dt)*1e6)/1e6)
  while(s.ledger.length&&s.ledger[0][0]<=s.time-60)s.ledger.shift()
  while(s.changes.length&&s.changes[0][0]<=s.time-60)s.changes.shift()
@@ -306,6 +362,11 @@ function advance(s,dt,fx,random){
   }
  }
  if(s.time>=LIMIT){s.lost=true;fx('lost',4);return}
+ const mission=special(s)
+ if(mission.active&&mission.id>Math.floor((previous+45)/90)){
+  record(s,'传送门特派 · '+mission.name+'，限时 45 秒。')
+  fx('eventSpecial',3)
+ }
  if(day(s)!==before){
   s.tasks=tasksFor(day(s));record(s,'传送门挂出了三份新委托。');fx('dawn',3)
  }
@@ -341,7 +402,11 @@ function advance(s,dt,fx,random){
  }
  const miners=queue(s,1).slice(0,slots(s)),fighter=queue(s,2)[0],offering=queue(s,4)[0]
  function death(p,type,desc){
-  remove(s,p);s.stats[type]++;record(s,nameOf(p)+' '+desc);fx(type==='offer'||type==='panic'?'sacrifice':type,p)
+  const spirits=spiritsFor(s,type)
+  s.spirits+=spirits
+  remove(s,p);s.stats[type]++
+  record(s,nameOf(p)+' '+desc+' · 英灵 +'+spirits)
+  fx(type==='offer'||type==='panic'?'sacrifice':type,p)
  }
  for(const p of [...s.people]){
   p.age+=dt;p.stun=Math.max(0,p.stun-dt);p.travel=Math.max(0,p.travel-dt)
@@ -351,7 +416,7 @@ function advance(s,dt,fx,random){
   if(p.stun||p.travel)continue
   const bonus=s.heat>=80?1:0
   if(miners.includes(p)&&p.job===1&&!s.rest){
-   p.work+=dt*(s.tech[5]?.5:1)*(s.heat>=40?1.2:1)
+   p.work+=dt*(s.path==='industry'?1.15:1)*(s.tech[5]?.5:1)*(s.heat>=40?1.2:1)
    p.earn+=dt*income(s,p);heat(s,dt*.095)
    const coins=Math.floor(p.earn)
    if(coins){p.earn-=coins;s.gold+=coins;p.earned+=coins;s.stats.mined+=coins}
@@ -363,8 +428,8 @@ function advance(s,dt,fx,random){
    s.battle=3-.5*(s.levels[2]-1)
    const [,chance,reward,delta]=wars[s.war]
    if(random()*100<chance){
-    const gain=reward+bonus+Number(s.tech[6])+Number(p.trait===1)
-    s.genes[1]+=gain;s.spores+=1+Number(s.tech[4]);heat(s,delta)
+    const gain=reward+bonus+Number(s.path==='war')+Number(s.tech[6])+Number(p.trait===1)
+    s.genes[1]+=gain;s.spores+=1+Number(s.tech[4])+Number(s.path==='war');heat(s,delta)
     death(p,'blast','壮烈下班。战斗 +'+gain)
    }else {assign(s,p,0);fx('survive',p)}
   }else if(p===offering&&p.job===4&&!s.altar){

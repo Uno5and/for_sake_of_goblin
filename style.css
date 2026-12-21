@@ -219,3 +219,26 @@ section.research{
 @media(max-height:650px){section.research{max-height:92dvh}.tree{height:341px}}
 .census{height:9px;background:#68331135;border-radius:5px;overflow:hidden;margin:6px 0}
 .census i{display:block;height:100%;background:#627729}
+#hall{pointer-events:auto;background:linear-gradient(#655134,#39253b);color:#ffdc93;font-size:13px;padding:6px 12px}
+.reading #hall{visibility:hidden}
+#coolant{background:linear-gradient(#288b93,#164353);color:#d8ffff;font-size:14px;padding:10px 8px;min-width:0}
+.express{background:#daf0dc;border:2px solid #327571;padding:10px;color:#184a42;border-radius:7px;margin:8px 0}
+.tag.expressing{background:#14575b;border-color:#78f9ed;color:#fff}
+.tag.expressing span{color:#adfff7;display:inline}
+.doctrine{display:grid;grid-template-columns:108px 1fr;gap:10px;align-items:center;padding:8px 0;border-top:1px dashed #975f30}
+.doctrine button.on{opacity:1}
+@media(max-width:1000px){
+ #coolant{font-size:12px}
+ .actions:has(#coolant:not([hidden])) button{min-width:0;padding:7px;font-size:13px}
+ .actions:has(#coolant:not([hidden])) i{display:none}
+}
+@media(max-width:760px){
+ #hall{font-size:11px}
+ .tag.expressing span{font-size:10px}
+}
+@media(max-width:760px) and (orientation:portrait){
+ #danger{top:294px}
+}
+@media(max-height:600px) and (orientation:landscape){
+ #hall{font-size:10px;padding:3px}
+}

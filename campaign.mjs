@@ -5,9 +5,10 @@ export const sites=[
  ['兵营','#ff6952',5,-4.7],['传送门','#e1a0ff',6.75,4.1],
  ['祭坛','#51f4d1',0,.25],['铜锣','#ffcc35',2.12,.95]
 ]
+export const levelCaps=[5,3,3,3,3]
 export const genes=['劳动','战斗','交易','信仰']
 export const prayer={gold:40,faith:2}
-export const offeringFaith=(s,p)=>2+Number(s.levels[4]>=3)+Number(p?.trait===3)
+export const offeringFaith=(s,p)=>2+Number(s.levels[4]>=3)+Number(p?.trait===3)+Number(s.path==='faith')
 export const wars=[
  ['村庄骚扰',30,1,5],['正面冲锋',65,2,12],['巨龙讨伐',90,3,20],['勇者拦截',100,5,30]
 ]
@@ -79,15 +80,16 @@ export const policies=[
 ]
 export const slots=s=>s.levels[1]+2
 export const recovering=s=>s.people.length<=cap(s)/4
-export const hatchTime=s=>(recovering(s)?2.5:5)/(1+.35*(s.level-1))/(s.tech[2]?1.4:1)
+export const hatchTime=s=>(recovering(s)?2.5:5)/(1+.35*(s.level-1))/(s.tech[2]?1.4:1)/(1+s.lineage.fertility*.08)
 export const price=(s,i=0)=>i===0?s.level*80:s.levels[i]*120
 export const queue=(s,j)=>s.people.filter(p=>p.job===j).sort((a,b)=>a.order-b.order)
 export const available=s=>queue(s,0).filter(p=>!old(p)&&!p.stun&&!p.safe)
 export const elders=s=>queue(s,0).filter(p=>old(p)&&!p.stun).sort((a,b)=>life(a)-life(b))
 export const risk=(s,p)=>(.004+p.work*.0011)*(s.over?4:1)*(s.heat>=80?1.25:1)
-export const income=(s,p)=>s.rest||p.travel?0:(s.over?3:1)*(s.tech[0]?2:1)*heatTier(s)[1]*(p.trait===0||p.trait===5&&s.over?1.5:1)
+export const income=(s,p)=>s.rest||p.travel?0:(s.over?3:1)*(s.tech[0]?2:1)*heatTier(s)[1]*(s.path==='industry'?1.35:1)*(p.trait===0||p.trait===5&&s.over?1.5:1)
 export const portalPool=s=>[4,0,2,1].flatMap(j=>s.sources[j]?queue(s,j):[]).filter(p=>!old(p)&&!p.stun&&!p.safe)
-export const payment=(s,t,list=portalPool(s))=>Math.round(t.pay*(s.tech[3]?1.3:1)*(1+.15*(s.levels[3]-1)))+list.slice(0,t.count).filter(p=>p.trait===6).length*20
+export const tradeGenes=(s,t)=>t.reward+Number(s.path==='trade')
+export const payment=(s,t,list=portalPool(s))=>Math.round(t.pay*(s.path==='trade'?1.3:1)*(s.tech[3]?1.3:1)*(1+.15*(s.levels[3]-1)))+list.slice(0,t.count).filter(p=>p.trait===6).length*20
 export function record(s,text){
  s.log.unshift('第'+day(s)+'天 · '+text)
  s.log.length=Math.min(s.log.length,50)
