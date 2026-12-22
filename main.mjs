@@ -7,6 +7,7 @@ import {offeringFaith} from './campaign.mjs'
 import {bookHTML} from './book.mjs'
 import {loadGame} from './save.mjs'
 import {createAudio} from './audio.mjs'
+import {setupLanguage,translate,localize} from './language.mjs'
 const audio=createAudio()
 const $=id=>document.getElementById(id),store=loadGame()
 let s=store.state,paused=false,speed=1,opened=-1,tab=0,timeout,last='',page=null,dirty=true
@@ -15,13 +16,13 @@ const save=()=>store.save(s)
 addEventListener('pagehide',save)
 setInterval(save,3000)
 function notice(msg){
- $('notice').textContent=msg
+ $('notice').textContent=translate(msg)
  clearTimeout(timeout);timeout=setTimeout(()=>$('notice').textContent='',2800)
 }
 function floater(i,text){
  const [,c,x,z]=sites[i],m=document.createElement('div'),[u,v]=project(x,1,z)
  m.className='float';m.style.cssText='left:'+u+'px;top:'+v+'px;color:'+c
- m.textContent=text;document.body.appendChild(m);setTimeout(()=>m.remove(),1500)
+ m.textContent=translate(text);document.body.appendChild(m);setTimeout(()=>m.remove(),1500)
 }
 function fly(i,target,k){
  if(page!==null||document.hidden||document.querySelectorAll('.loot').length>=7)return
@@ -61,6 +62,7 @@ const tags=sites.slice(0,5).map(([name,c],i)=>{
  b.style.setProperty('--c',c);b.dataset.open=i;b.innerHTML=name+'<span></span>'
  $('tags').append(b);return b
 })
+const language=setupLanguage($('language'))
 function layout(){
  dirty=true
  const locations=[[-6.6,0,7.1],[-5.12,3.32,-4.6],[5,3.43,-4.7],[6.75,0,7.01],[0,2.94,0]]
@@ -83,6 +85,7 @@ function panel(){
  if(html===last)return
  const fragment=document.createElement('template')
  fragment.innerHTML=html
+ localize(fragment.content)
  for(const fold of fragment.content.querySelectorAll('details')){
   fold.open=!!el.querySelector('details[data-fold="'+fold.dataset.fold+'"][open]')
  }
@@ -92,7 +95,10 @@ function panel(){
  last=html
 }
 function hud(){
- const set=(id,v)=>{if($(id).textContent!==String(v))$(id).textContent=v}
+ const set=(id,v)=>{
+  const text=translate(v)
+  if($(id).textContent!==text)$(id).textContent=text
+ }
  const miners=queue(s,1),aged=s.people.filter(old),h=s.heat
  const earnings=miners.slice(0,slots(s)).reduce((a,p)=>a+income(s,p),0)
  const hatch=!s.auto?'已暂停':s.people.length>=s.target?'达标':!s.spores?'缺孢子':((1-s.hatch)*hatchTime(s)).toFixed(1)+'s'
@@ -139,7 +145,7 @@ function hud(){
  $('coolant').hidden=!s.tech[skills.coolant]
  $('coolant').disabled=!s.coolant||s.frost>0
  set('coolant',s.frost?'冷却 '+Math.ceil(s.frost)+'s':'冷却剂 ×'+s.coolant)
- $('journal').title=s.log[0]||'部落日志'
+ $('journal').title=translate(s.log[0]||'部落日志')
  for(const k of ['pie','gong'])$(k).disabled=s[k]>0
  const counts=['Lv.'+s.level+' · '+hatch,Math.min(slots(s),miners.length)+'/'+slots(s)+(miners.length>slots(s)?' 排'+(miners.length-slots(s)):''),'待战 '+queue(s,2).length,s.tasks.filter(t=>!t.done).length+' 单','老体 '+elders(s).length]
  const mission=special(s)
@@ -149,15 +155,15 @@ function hud(){
   tags[i].dataset.auto=String(enabled)
   if(enabled&&!(i===3&&mission.active))counts[i]+=' · 自动'
  }
- tags.forEach((m,i)=>{m.lastChild.textContent=counts[i];m.classList.toggle('active',opened===i)})
+ tags.forEach((m,i)=>{m.lastChild.textContent=translate(counts[i]);m.classList.toggle('active',opened===i)})
  $('paused').hidden=!paused||page!==null;panel()
 }
 function controls(){
  $('speed').disabled=alerting(s)||s.rush
  $('pause').innerHTML=icon(paused?'play':'pause');$('speed').textContent=speed+'×'
  $('sound').innerHTML=icon(audio.prefs.mute?'mute':'sound')
- $('sound').title='音乐与音效 · M 静音'
- $('mute').textContent=audio.prefs.mute?'恢复声音 [M]':'全部静音 [M]'
+ $('sound').title=translate('音乐与音效 · M 静音')
+ $('mute').textContent=translate(audio.prefs.mute?'恢复声音 [M]':'全部静音 [M]')
 }
 function showBook(id){
  $('mixer').hidden=true
@@ -166,10 +172,17 @@ function showBook(id){
  $('notice').textContent=''
  document.querySelectorAll('.float,.loot').forEach(m=>m.remove())
  $('veil').hidden=id===null
- $('book').className=typeof id==='number'?'guide':'story'
- $('book').innerHTML=id===null?'':bookHTML(id,s,store.stored)
+ renderBook()
  $('book').scrollTop=0
  document.body.classList.toggle('reading',id!==null)
+}
+function renderBook(){
+ const id=page
+ const container=id===null?document.querySelector('.controls'):$('veil')
+ if($('language').parentElement!==container)container.append($('language'))
+ $('book').className=typeof id==='number'?'guide':'story'
+ $('book').innerHTML=id===null?'':bookHTML(id,s,store.stored)
+ localize($('book'))
 }
 function closeBook(){
  if(!s.started||s.event>=0||s.story>=0)return
@@ -230,6 +243,13 @@ document.addEventListener('click',e=>{
  if(!e.target.closest('#mixer,#sound'))$('mixer').hidden=true
  if(b){
   const d=b.dataset
+  if(b.id==='language'){
+   language.toggle()
+   last=''
+   $('notice').textContent=''
+   document.querySelectorAll('.float').forEach(m=>m.remove())
+   renderBook()
+  }
   if(d.node!==undefined)tab=Number(d.node)
   if(d.open!==undefined)open(d.open.includes(':')?d.open:Number(d.open))
   if(d.tab!==undefined)tab=Number(d.tab)

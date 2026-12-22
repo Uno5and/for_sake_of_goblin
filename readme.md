@@ -1,6 +1,8 @@
 # 为了哥布林！ · For sake of Goblin!
 
-**[在线游玩](https://uno5and.github.io/for_sake_of_goblin/)** · 在线版和离线版的浏览器存档各自独立。
+**[在线游玩](https://uno5and.github.io/for_sake_of_goblin/)** · [English README](./README.en.md) · [Play in English](https://uno5and.github.io/for_sake_of_goblin/?lang=en)
+
+首次打开默认显示中文。点击右上角 **English / EN** 或 **中文** 随时切换，浏览器会单独记住你的选择。也可以直接进入[中文版](https://uno5and.github.io/for_sake_of_goblin/?lang=zh)或[英文版](https://uno5and.github.io/for_sake_of_goblin/?lang=en)。同一浏览器和地址的两种语言共用战役与轮回进度，在线版和离线版的存档各自独立。
 
 **[项目协作指南 AGENTS.md](./AGENTS.md)** · 源码分工、开发约定与验证命令
 
@@ -56,10 +58,11 @@
 从项目根目录执行，开发环境使用 Node.js 24。
 
 - `npm ci --prefix .devtools` 安装开发依赖。
-- `node --test sim.test.mjs` 测试经营规则、期限边界和完整通关路线。
+- `node --test sim.test.mjs language.test.mjs` 测试经营规则、期限边界、通关路线和英文文案覆盖。
 - `node build.cjs` 构建单文件并检查项目文本文件的 1000 行上限。
 - `node .devtools/lines.cjs` 单独检查行数。
 - `node .devtools/check.cjs test` 使用 Windows 默认路径的 Edge 验证剧情、交互、传送、存档、每日刷新和双结局，保存截图到 `.devtools/`。
+- `node .devtools/english.cjs` 验证英文界面、语言切换、存档沿用和窄屏排版。
 
 ## 特派、英灵与轮回
 
