@@ -2,7 +2,7 @@ import {moraleDefaults,morale,calmIdle,skills,tactics,storyEffect,upgradeGate,ba
 import {defaults,special,paths,spiritsFor,bless,reward} from './legacy.mjs'
 export * from './legacy.mjs'
 import {levelCaps,tradeGenes,DAY,LIMIT,RITUAL,day,sites,recipes,missing,old,life,cap,recovering,slots,batchSize,policies,compost,price,queue,available,elders,
- risk,income,portalPool,payment,record,tasksFor,wars,hatchTime,nameOf,events,prayer,offeringFaith} from './campaign.mjs'
+ risk,income,portalPool,payment,record,tasksFor,wars,battleGenes,hatchTime,nameOf,events,prayer,offeringFaith} from './campaign.mjs'
 export * from './campaign.mjs'
 
 export const automationDefaults={
@@ -457,9 +457,9 @@ function advance(s,dt,fx,random){
    }
   }else if(p===fighter&&p.job===2&&!s.battle&&!s.rush){
    s.battle=battleTime(s)
-   const [,chance,reward,delta]=wars[s.war]
+   const [,chance,,delta]=wars[s.war]
    if(random()*100<chance){
-    const gain=reward+bonus+Number(s.path==='war')+Number(s.tech[6])+Number(p.trait===1)
+    const gain=battleGenes(s,s.war,p)
     s.genes[1]+=gain;s.spores+=1+Number(s.tech[4])+Number(s.path==='war');heat(s,delta)
     death(p,'blast','壮烈下班。战斗 +'+gain)
    }else {assign(s,p,0);fx('survive',p)}

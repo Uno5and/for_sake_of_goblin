@@ -14,6 +14,7 @@ export const offeringFaith=(s,p)=>2+Number(s.levels[4]>=3)+Number(p?.trait===3)+
 export const wars=[
  ['村庄骚扰',30,1,5],['正面冲锋',65,2,12],['巨龙讨伐',90,3,20],['勇者拦截',100,5,30]
 ]
+export const battleGenes=(s,war,p)=>wars[war][2]+Number(s.heat>=80)+Number(s.path==='war')+Number(s.tech[6])+Number(p?.trait===1)
 export const traits=[
  ['天生矿工','采金 +50%'],['战争狂','战死多得 1 战斗'],['长寿','晚 25 秒变老'],
  ['虔诚信徒','老体献祭多得 1 信仰'],['怕死鬼','不会主动插队或暴走'],

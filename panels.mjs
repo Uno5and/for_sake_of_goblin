@@ -1,5 +1,6 @@
 import {skills,tactics,upgradeGate,recipes,battleTime,godChance,mineBonus,special,paths,levelCaps,tradeGenes,policies,compost,batchSize,recovering,sites,prayer,offeringFaith,day,cap,price,old,life,slots,hatchTime,queue,available,elders,risk,income,traits,nameOf,portalPool,payment,wars,candidate,DAY,LIMIT} from './sim.mjs'
 import {researchHTML} from './research.mjs'
+import {battleGenes,spiritsFor} from './sim.mjs'
 import {icon} from './icons.mjs'
 export const actButton=(a,t,n=1,disabled=false,c='')=>`<button class="${c}" data-action="${a}" data-n="${n}" ${disabled?'disabled':''}>${t}</button>`
 export const openButton=(i,t)=>`<button data-open="${i}">${t}</button>`
@@ -8,17 +9,21 @@ const info=t=>'<div class="info">'+t+'</div>'
 const para=t=>'<p>'+t+'</p>'
 const label=t=>'<h3>'+t+'</h3>'
 const bar=p=>'<div class="bar"><div style="width:'+Math.min(100,p)+'%"></div></div>'
-const toggle=(a,on,t,n=1)=>actButton(a,(on?'☑ ':'☐ ')+t,n,false,on?'on':'')
+const toggle=(a,on,t,n=1)=>'<button class="switch '+(on?'on':'')+'" aria-pressed="'+on+'" data-action="'+a+'" data-n="'+n+'">'+t+'</button>'
+const names={coin:'金币',spore:'孢子',sword:'战斗基因',coinGene:'交易基因',fire:'狂热',star:'信仰'}
+const amount=(k,v)=>'<span class="amount" title="'+names[k]+'"><span class="sr">'+names[k]+'</span>'+icon(k)+v+'</span>'
+const metrics=(...items)=>'<div class="metrics">'+items.map(([k,v])=>'<div><small>'+k+'</small><b>'+v+'</b></div>').join('')+'</div>'
+const fold=(id,title,body,note='')=>'<details data-fold="'+id+'"><summary>'+title+'<span>'+note+'</span></summary>'+body+'</details>'
 const count=(a,t,v)=>row(actButton(a,'−',-1),t+' '+v,actButton(a,'+',1))
 const warn=t=>'<p class="warn">'+t+'</p>'
-const researchLink=(n,title)=>'<button data-open="6" data-tab="'+n+'">'+title+' · '+recipes[n][0]+' ›</button>'
+const researchLink=(n,title)=>'<button class="requires" data-open="6" data-tab="'+n+'">'+title+'<span>'+icon('dna')+recipes[n][0]+' ›</span></button>'
 const pct=(s,n)=>Math.min(100,s.heat+n*(s.hard?1.2:1)).toFixed(1)
 export function panelHTML(i,s,tab){
  if(i===6)return researchHTML(s,tab)
  if(i===8){
   let menu='<button class="close" data-open="-1">×</button><h2>英灵殿</h2>'
   menu+=info('本局英灵 '+s.spirits+'　·　第 '+(s.lineage.cycles+1)+' 世')
-  menu+=para('矿难、战死、暴走 +1　老死 +2　荣耀 +3')
+  menu+=fold('spirits','英灵来源',para('矿难、战死 +1　老死 +2　荣耀 +'+spiritsFor(s,'offer')+'　暴走献祭 +'+spiritsFor(s,'panic')))
   menu+=row(actButton('tribute','10 英灵换 6 孢子',0,s.spirits<10),actButton('tribute','10 英灵换 50 金币',1,s.spirits<10))
   menu+=label('经营流派 · '+(s.pathDay===day(s)?'明日可改选':'每日可选一次'))
   for(const [j,path] of paths.entries()){
@@ -30,113 +35,128 @@ export function panelHTML(i,s,tab){
  if(i===7){
   let menu='<button class="close" data-open="-1">×</button><h2>部落管理</h2>'
   menu+=info('腐土坑 Lv.'+s.level+'　金币 '+s.gold+'　已启用 '+policies.filter(r=>s[r.id]===2).length+' / '+policies.length)
-  menu+=row(openButton(8,'英灵殿 · '+s.spirits+' 英灵'))+para('研发后立即启用，之后可免费开关。')
+  menu+=row(openButton(8,'英灵殿 · '+s.spirits+' 英灵'))
   policies.forEach(({id,name,cost,level,desc},index)=>{
    if(id==='placate'&&!s.tech[skills.pie]){menu+=row(researchLink(skills.pie,name));return}
    const locked=s.level<level
    const control=s[id]?toggle('policy',s[id]===2,s[id]===2?'已启用':'已关闭',index):
     actButton('policy',locked?'需腐土坑 Lv.'+level:'研发 · '+cost+' 金币',index,locked||s.gold<cost,'primary')
-   menu+='<div class="recipe"><strong>'+name+'</strong><p>'+desc+'</p>'+row(control)+'</div>'
+   menu+='<div class="order"><div><b>'+name+'</b><div>'+['疲劳 35% 轮换','狂热 80% 画饼','暴走时敲锣'][index]+'</div></div>'+control+'</div>'
   })
-  return menu+row(openButton(6,'返回基因研究'))
+  return menu+fold('policy','运作规则',policies.map(r=>para(r.desc)).join(''))+row(openButton(6,'返回研究'))
  }
  const free=available(s).length,aged=elders(s),q=queue(s,i)
- const team=info('可派成年体 '+free+'　空闲老体 '+aged.length)
  const person=typeof i==='string'?s.people.find(p=>p.id===Number(i.split(':')[1])):null
- const title=sites[i]?sites[i][0]+'　Lv.'+s.levels[i]+' / '+levelCaps[i]+(s.levels[i]===levelCaps[i]?' · 满级':''):person?nameOf(person):'部落成员'
- let h='<button class="close" data-open="-1">×</button><h2>'+title+'</h2>'
- if(sites[i]&&s.levels[i]<10){
+ const title=sites[i]?sites[i][0]:person?nameOf(person):'部落成员'
+ const badge=sites[i]?icon(['spore','pick','sword','coinGene','star'][i]):''
+ const level=sites[i]?'<small>Lv. '+s.levels[i]+' / '+levelCaps[i]+'</small>':''
+ let h='<button class="close" data-open="-1" aria-label="关闭">×</button><h2>'+badge+title+level+'</h2>'
+ let upgrade=''
+ if(sites[i]&&s.levels[i]<levelCaps[i]){
   const gate=upgradeGate(s,i)
   const perk=['孵化提速',s.levels[1]<3?'矿位 +1':'矿产 +15%','加快出征','报酬 +15%','孢子 +1 · 神降率 +3%'][i]
-  h+=row(gate===undefined?actButton('upgrade',perk+' · '+price(s,i)+' 金币',i,s.gold<price(s,i),'primary'):researchLink(gate,'升级需研究'))
+  upgrade='<div class="upgrade">'+(gate===undefined?
+   actButton('upgrade','升级 · '+perk+' '+amount('coin',price(s,i)),i,s.gold<price(s,i),'primary'):
+   researchLink(gate,'升级'))+'</div>'
  }
+ const dispatch=key=>'<div class="dispatch"><span>可派 <b>'+free+'</b></span>'+
+  actButton(key,'派 1',1,!free)+actButton(key,'派 3',3,free<3)+actButton('return','全撤',i,!q.length)+'</div>'
  if(i===0){
   const period=hatchTime(s)
-  h+=info('存活 / 上限 '+s.people.length+' / '+cap(s)+'　孢子 '+s.spores+'　每批最多 '+batchSize(s)+' 只'+bar(s.hatch*100)+
-  (!s.auto?'已暂停':s.people.length>=s.target?'已达目标人口':!s.spores?'等待孢子':'下批孵化还需 '+((1-s.hatch)*period).toFixed(1)+' 秒'))
-  if(recovering(s))h+=para('人口恢复期 · 孵化速度 ×2，狂热自然下降，暂停自动出征和交付。')
-  h+=row(toggle('auto',s.auto,'自动孵化'))+count('target','目标人口',s.target)
-  h+=row(actButton('fullTarget','目标设为上限',1,s.target===cap(s)),actButton('compost','买 '+compost.spores+' 孢子 · '+compost.gold+' 金币',1,s.gold<compost.gold))
+  const status=!s.auto?'已暂停':s.people.length>=s.target?'已达标':!s.spores?'缺孢子':((1-s.hatch)*period).toFixed(1)+' 秒'
+  h+=metrics(['存活 / 上限',s.people.length+' / '+cap(s)],['每批最多',batchSize(s)+' 人'],['下一批',status])
+  h+=bar(s.hatch*100)
+  if(recovering(s))h+=info('恢复期 · 孵化 ×2 · 自动出征与交付暂停')
+  h+=row(toggle('auto',s.auto,'自动孵化'),actButton('fullTarget','目标拉满',1,s.target===cap(s)))
+  h+=count('target','目标人口',s.target)
+  h+=row(actButton('compost',amount('coin',compost.gold)+' 换 '+amount('spore',compost.spores),1,s.gold<compost.gold))
   if(s.level<10){
    const next={...s,level:s.level+1}
-   h+=para('下一级 · 容量 '+cap(s)+' → '+cap(next)+'，每批 '+batchSize(next)+' 只，周期 '+period.toFixed(1)+' → '+hatchTime(next).toFixed(1)+' 秒')
+   h+=fold('hatch','下一级预览',metrics(['容量',cap(next)],['每批最多',batchSize(next)],['孵化周期',hatchTime(next).toFixed(1)+' 秒']))
   }
  }
  if(i===1){
   const active=q.slice(0,slots(s))
-  h+=row(toggle('autoMine',s.autoMine,'自动补充矿工'),s.autoMine?'补满 '+slots(s)+' 个矿位':'仅调派空闲成年体')
-  h+=row(openButton(7,s.rotate===2?'监工轮班中 · 管理':'研发矿坑监工'))
-  h+=info('矿位 '+active.length+' / '+slots(s)+'　排队 '+(q.length-active.length)+'　+'+active.reduce((a,p)=>a+income(s,p),0).toFixed(1)+' 金币/秒'+(s.rest?'<br>全矿休息 '+Math.ceil(s.rest)+' 秒':''))
+  const rate=active.reduce((a,p)=>a+income(s,p),0).toFixed(1)
+  h+=metrics(['矿位',active.length+' / '+slots(s)],['排队',q.length-active.length],['金币 / 秒','+'+rate])
+  if(s.rest)h+=info('休息中 · '+Math.ceil(s.rest)+' 秒')
+  h+=dispatch('mine')
+  h+=row(toggle('autoMine',s.autoMine,'自动补位'),openButton(7,s.rotate===2?'轮班中 ›':'矿坑监工 ›'))
+  const roster=active.map(p=>'<div class="worker">'+openButton('person:'+p.id,nameOf(p))+
+   '<div>'+(p.travel?'赶路中':'疲劳 '+Math.round(p.work)+'%'+bar(p.work))+'</div>'+
+   '<span>猝死 '+(risk(s,p)*100).toFixed(1)+'%/秒</span>'+actButton('rest','休息',p.id)+'</div>').join('')
+  const high=Math.max(0,...active.map(p=>risk(s,p)*100))
+  h+=fold('miners','在岗 '+active.length+' 人',roster||para('暂无矿工'),active.length?'最高猝死率 '+high.toFixed(1)+'%/秒':'')
   if(mineBonus(s))h+=para('深矿增产 +'+mineBonus(s)+'%')
-  for(const p of active)h+=row(openButton('person:'+p.id,nameOf(p)),(p.travel?'赶路中':'疲劳 '+Math.min(100,Math.round(p.work))+'%　猝死 '+(risk(s,p)*100).toFixed(1)+'%/秒'),actButton('rest','休息',p.id))
-  h+=team+row(actButton('mine','派 1 只',1,!free),actButton('mine','派 3 只',3,free<3),actButton('return','全撤',1,!q.length))
-  h+=label('强制加班 · 12 秒')+para('产量 ×3，猝死率 ×4，狂热将升至 '+pct(s,24)+'%')
-  if(pct(s,24)>=90)h+=warn('继续加班将使狂热达到预警线！')
-  h+=row(actButton('over',s.over?'加班中 '+Math.ceil(s.over)+' 秒':'强制加班',1,!!(s.over||s.rest||!q.length),'red'))
+  h+='<div class="overtime">'+actButton('over',s.over?'加班 '+Math.ceil(s.over)+' 秒':'加班 12 秒',1,!!(s.over||s.rest||!q.length),'red')+
+   '<span>产量 ×3　猝死 ×4<br>狂热 → '+pct(s,24)+'%</span></div>'
+  if(pct(s,24)>=90&&!s.over)h+=warn('加班将触发预警')
  }
  if(i===2){
-  h+=row(toggle('autoCamp',s.autoCamp,'自动补充兵员'),'保留 '+s.reserve+' 只空闲劳力')
-  if(s.autoCamp)h+=count('campTarget','待战目标',s.campTarget)
-  h+=info('待出征 '+q.length+'　间隔 '+battleTime(s)+' 秒　'+(q.length?'下次 '+Math.ceil(Math.max(q[0].travel,s.battle))+' 秒':'暂无队伍'))
-  h+=wars.map(([name,r,g,d],j)=>j&&!s.tech[tactics[j]]?row(researchLink(tactics[j],name)):row(toggle('war',j===s.war,name,j),r+'% 战死 · 战斗 +'+(g+Number(s.path==='war'))+' · 狂热 +'+(s.hard?d*1.2:d).toFixed(1))).join('')
-  if(pct(s,wars[s.war][3])>=90)h+=warn('下一次战死可能使狂热达到预警线！')
-  h+=team+row(actButton('fight','派 1 只',1,!free),actButton('fight','派 3 只',3,free<3),actButton('return','全撤',2,!q.length))
-  h+=row(toggle('gate',!s.gate,'狂热 ≥65% 允许插队'))+count('limit','自主报名上限',s.limit)+count('reserve','保留劳力',s.reserve)
+  h+=metrics(['待战',q.length],['间隔',battleTime(s)+' 秒'],['出征倒计时',q.length?Math.ceil(Math.max(q[0].travel,s.battle))+' 秒':'—'])
+  h+=dispatch('fight')
+  h+=row(toggle('autoCamp',s.autoCamp,'自动补员'),toggle('gate',!s.gate,'65% 插队'))
+  h+='<div class="wars">'
+  for(const [j,[name,r,,d]] of wars.entries()){
+   if(j&&!s.tech[tactics[j]])h+=researchLink(tactics[j],name)
+   else h+='<div>'+toggle('war',j===s.war,name,j)+'<span>'+r+'% 战死</span>'+
+    amount('sword','+'+battleGenes(s,j,q[0]))+amount('fire','+'+Number((s.hard?d*1.2:d).toFixed(1)))+'</div>'
+  }
+  h+='</div>'
+  if(pct(s,wars[s.war][3])>=90)h+=warn('下次战死可能触发预警')
+  h+=fold('camp','兵员设置',(s.autoCamp?count('campTarget','待战目标',s.campTarget):'')+
+   count('limit','报名上限',s.limit)+count('reserve','保留劳力',s.reserve),'保留 '+s.reserve+' 人')
  }
  if(i===3){
-  const pool=portalPool(s)
-  const task=special(s)
-  if(task.active){
-   const usable=pool.length>=task.count&&s.people.length-task.count>=3
-   h+='<div class="express"><strong>特派 · '+task.name+'　'+task.left+' 秒</strong>'
-   h+=para('手动交付 · 冷却剂 +1')
-   h+=row(actButton('special','送出 '+task.count+' 人',task.id,!usable,'primary'),
-    pool.length<task.count?'还缺 '+(task.count-pool.length)+' 人':usable?'交付后剩 '+(s.people.length-task.count)+' 人':'至少保留 3 人')+'</div>'
-  }else h+=info('冷却剂 ×'+s.coolant+'　'+(s.time+task.left<LIMIT?'下次特派 '+task.left+' 秒':'本局特派已结束'))
-  if(!s.tech[skills.coolant])h+=row(researchLink(skills.coolant,'使用冷却剂'))
-  h+=row(toggle('autoPortal',s.autoPortal,'自动补充并交付'),'仅消耗空闲成年体')
-  if(s.autoPortal){
-   h+=count('portalKeep','传送后保留空闲',s.portalKeep)
-   h+=s.sources[0]?para('矿坑和兵营优先。每次交付一份人数足够的委托，跨天继续。'):warn('请勾选空闲来源，否则自动交付暂停。')
+  const pool=portalPool(s),task=special(s)
+  h+=metrics(['可传送',pool.length+' 人'],['已交付',s.tasks.filter(t=>t.done).length+' / 3'],['换单',s.time>=LIMIT-DAY?'最后一天':Math.ceil(DAY-s.time%DAY)+' 秒'])
+  const send=(t,key)=>{
+   const spare=s.people.length-t.count,short=t.count-pool.length
+   const working=pool.slice(0,t.count).filter(p=>p.job===1||p.job===2).length
+   const blocked=key==='special'&&spare<3
+   const hint=short>0?'缺 '+short+' 人':blocked?'需留 3 人':'余 '+spare+' 人'+(working?' · 调离 '+working:'')
+   return '<div>'+actButton(key,'送 '+t.count+' 人',t.id,short>0||blocked,'primary')+'<small>'+hint+'</small></div>'
   }
-  h+=info('今日委托 '+s.tasks.filter(t=>t.done).length+' / 3　'+(s.time>=LIMIT-DAY?'最后一天':Math.ceil(DAY-s.time%DAY)+' 秒后换单'))
-  h+=para('传送来源 · 永久离场')
-  h+=row(...[4,0,2,1].map(j=>toggle('source',s.sources[j],['祭坛','空闲','兵营','矿坑'][[4,0,2,1].indexOf(j)],j)))
-  h+=label('当前可传送 '+pool.length+' 只')
+  if(task.active)h+='<div class="order express"><div><b>'+task.name+' · '+task.left+'s</b><br>手动特派 · 冷却剂 +1</div>'+send(task,'special')+'</div>'
+  h+=row(toggle('autoPortal',s.autoPortal,'自动交付'),'<span>传送即永久离场</span>')
+  if(s.autoPortal&&!s.sources[0])h+=warn('已暂停 · 请开启空闲来源')
   for(const t of s.tasks){
-   h+='<div class="recipe"><strong>'+t.title+'</strong><br>'
-   if(t.done)h+='<b>✓ 已交付</b>'
-   else {
-    h+='报酬 '+payment(s,t)+' 金币 · 交易 +'+tradeGenes(s,t)
-    h+=row(actButton('deliver','传送 '+t.count+' 只',t.id,pool.length<t.count,'primary'),pool.length<t.count?'还缺 '+(t.count-pool.length)+' 只':'余 '+(s.people.length-t.count)+' 人 · 在岗调离 '+pool.slice(0,t.count).filter(p=>p.job===1||p.job===2).length)
-   }
-   h+='</div>'
+   h+='<div class="order"><div><b>'+t.title+'</b>'+
+    (t.done?'':'<div class="pay">'+amount('coin',payment(s,t))+amount('coinGene','+'+tradeGenes(s,t))+'</div>')+
+    '</div>'+(t.done?'<span>✓ 已交付</span>':send(t,'deliver'))+'</div>'
   }
+  h+=fold('sources','传送来源',row(...[4,0,2,1].map(j=>toggle('source',s.sources[j],['空闲','矿坑','兵营','','祭坛'][j],j)))+
+   (s.autoPortal?count('portalKeep','保留空闲',s.portalKeep)+para('自动交付仅用空闲成年体。'):''),
+   [4,0,2,1].filter(j=>s.sources[j]).map(j=>['空闲','矿坑','兵营','','祭坛'][j]).join(' · ')||'未选择')
+  if(!task.active)h+=para('冷却剂 ×'+s.coolant+'　'+(s.time+task.left<LIMIT?'特派倒计时 '+task.left+' 秒':'特派结束'))
+  if(!s.tech[skills.coolant])h+=researchLink(skills.coolant,'冷却剂')
  }
  if(i===4){
-  h+=row(...['荣耀献祭','信仰研究','造神仪式'].map((t,k)=>'<button class="'+(k===tab?'on':'')+'" data-tab="'+k+'">'+t+'</button>'))
+  h+='<div class="rites">'+['献祭','信仰','造神'].map((t,k)=>'<button class="'+(k===tab?'on':'')+'" data-tab="'+k+'">'+t+'</button>').join('')+'</div>'
   if(tab!==2){
    const prayed=s.prayedDay===day(s)
-   h+=row(actButton('pray',prayed?'今日已祈福':'每日祈福 · '+prayer.gold+' 金币换 '+prayer.faith+' 信仰',1,prayed||s.gold<prayer.gold,'primary'),'信仰 '+s.genes[3])
+   h+=row(actButton('pray',prayed?'今日已祈福':'祈福 '+amount('coin',prayer.gold)+' → '+amount('star','+'+prayer.faith),1,prayed||s.gold<prayer.gold),'信仰 '+s.genes[3])
   }
   if(tab===0){
    const next=Math.min(...s.people.filter(p=>!old(p)).map(p=>Math.ceil(p.mature-p.age)))
-   h+=info('空闲老体 '+aged.length+'　排队 '+q.length+'　下次变老 '+(Number.isFinite(next)?next+' 秒':'—'))
-   h+=para('老体献祭得信仰 +'+offeringFaith(s)+'、孢子 +'+((s.tech[1]?9:6)+s.levels[4]-1)+'，狂热 +'+(s.hard?'7.2':'6')+'。自然老死狂热 −9。暴走中的成年体不给信仰。')
-   for(const p of aged)h+=row(openButton('person:'+p.id,nameOf(p)),(p.safe?'已保护 · ':'')+'余寿 '+life(p)+' 秒 · 信仰 +'+offeringFaith(s,p))
-   h+=row(actButton('offer','献祭最年长者',1,!aged.some(p=>!p.safe)),actButton('offer','献祭全部',cap(s),!aged.some(p=>!p.safe)))
-   h+=row(toggle('autoOffer',s.autoOffer,'自动献祭余寿 ≤9 秒的未保护老体'))
+   h+=metrics(['空闲老体',aged.length],['排队',q.length],['下次变老',Number.isFinite(next)?next+' 秒':'—'])
+   h+=row('献祭',amount('star','+'+offeringFaith(s)),amount('spore','+'+((s.tech[1]?9:6)+s.levels[4]-1)),amount('fire',s.hard?'+7.2':'+6'))
+   const eligible=aged.filter(p=>!p.safe)
+   h+=row(actButton('offer','最年长者',1,!eligible.length),actButton('offer','全部献祭 · '+eligible.length,cap(s),!eligible.length,'red'))
+   h+=row(toggle('autoOffer',s.autoOffer,'余寿 ≤9 秒自动献祭'))
+   if(aged.length)h+=fold('elders','老体名单',aged.map(p=>row(openButton('person:'+p.id,nameOf(p)),p.safe?'已保护':'余 '+life(p)+' 秒',amount('star','+'+offeringFaith(s,p)))).join(''),'未保护 '+eligible.length)
   }
-  if(tab===1)h+=info('荣耀献祭 '+s.stats.offer+' 次 · 信仰 '+s.genes[3])+row(openButton(6,'查看基因树'))
+  if(tab===1)h+=info('荣耀献祭 '+s.stats.offer+' 次 · 自然老死狂热 −9')+row(openButton(6,'基因研究'))
   if(tab===2){
    const p=candidate(s),duration=p?.trait===7?15:30
-   h+=info((s.tech[10]?'✓':'◇')+' 禁忌基因　'+s.gold+' / 200 金币<br>候选老体 · '+(p?nameOf(p):'等待空闲老体'))
-   h+=label('成功率 '+(s.ritual?s.odds:godChance(s))+'% · 已失败 '+s.failures+' 次')
-   h+=para('保留 3 人，避免预警。失败消耗祭品和金币，可重试。')
-   h+=row(actButton('god',s.ritual?'造神中 · '+Math.ceil(s.ritual)+' 秒':'开启仪式 · '+duration+' 秒',1,!!s.ritual||!s.tech[10]||s.gold<200||!p,'primary'))
-   if(!s.tech[10])h+=row(openButton(6,'研究禁忌基因'))
+   h+=metrics(['成功率',(s.ritual?s.odds:godChance(s))+'%'],['失败',s.failures+' 次'],['时长',Math.ceil(s.ritual||duration)+' 秒'])
+   if(!s.tech[10])h+=researchLink(10,'造神')
+   h+=info(s.ritual?'仪式中 · 留足 3 人，避免预警':'候选 · '+(p?nameOf(p):'无空闲老体')+'　'+amount('coin',s.gold+' / 200'))
+   h+=warn('失败消耗老体和金币，可重试')
+   h+=row(actButton('god',s.ritual?'仪式进行中':'开启仪式',1,!!s.ritual||!s.tech[10]||s.gold<200||!p,'primary'))
   }
  }
+ h+=upgrade
  if(person){
   const p=person,[name,desc]=traits[p.trait]
   h+='<div class="portrait">'+icon('face')+'</div>'+info((old(p)?'老体':'成年体')+' · '+['闲置','矿坑','兵营','','祭坛'][p.job]+' · 余寿 '+life(p)+' 秒<br>'+name+' · '+desc)

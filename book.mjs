@@ -8,7 +8,7 @@ const page=(i,t)=>'<button data-page="'+i+'">'+t+'</button>'
 const spread=(left,right)=>'<div class="leaf">'+left+'</div><div class="leaf">'+right+'</div>'
 export function bookHTML(pageId,s,stored){
  const stats=s.stats
- const summary=pair('部落存续','第 '+day(s)+' 天')+pair('孵化成年体',stats.born)+pair('传送委托',stats.orders+' 单 · '+stats.export+' 人')+pair('矿坑总收入',stats.mined)+pair('传送总收入',stats.coins)+pair('矿难 / 战死',stats.flat+' / '+stats.blast)+pair('荣耀献祭 / 自然老死',stats.offer+' / '+stats.shame)+pair('暴走 / 成功镇压',stats.stampede+' / '+stats.stopped)+pair('暴走献祭',stats.panic)+pair('特派交付',s.specialOrders+' 单 · '+s.specialPeople+' 人')+pair('英灵 / 冷却剂',s.spirits+' / '+s.coolant)
+ const extra=(title,body)=>'<details class="ledger"><summary>'+title+'</summary>'+body+'</details>'
  if(pageId==='gene'){
   const i=s.story,[title,story,...choices]=tales[i]
   const buttons=choices.map((text,n)=>actButton('resolve',text+' · '+storyEffect(i,n)[0],n,false,n?'':'primary'))
@@ -54,16 +54,25 @@ export function bookHTML(pageId,s,stored){
   right+='<p>空格暂停，B 翻书，Esc 关闭。拖拽平移，滚轮缩放，⌂ 复位。点击族人查看特性。</p>'+pair('自动保存',stored?'本机浏览器':'不可用，勿关闭页面')+choice('reset','重新开始')
  }else if(pageId===2){
   const flow=growth(s),signed=n=>(n>0?'+':'')+n
-  left+=summary+pair('自杀 / 暴乱遇害',s.suicides+' / '+s.victims)+pair('轮回 / 可用祖灵点',s.lineage.cycles+' / '+s.lineage.points)+pair('历史最高存活',s.peak+' 人')
-  left+=pair('近 60 秒 · 净变化','金币 '+signed(flow.gold)+'　孢子 '+signed(flow.spores))
   const {born,left:departures,net}=populationFlow(s)
+  const delta=(name,n)=>'<div>'+name+'<b class="'+(n<0?'loss':'')+'">'+signed(n)+'</b></div>'
+  left=heading('第 '+day(s)+' 天 · '+(s.hard?'苦难':'普通'),'经营收支')
+  left+='<div class="period">近 60 秒 · 净变化</div><div class="balance">'+delta('金币',flow.gold)+delta('孢子',flow.spores)+delta('人口',net)+'</div>'
+  left+=pair('矿坑总收入',stats.mined+' 金币')+pair('传送总收入',stats.coins+' 金币')
+  left+=pair('传送委托',stats.orders+' 单 · '+stats.export+' 人')+pair('特派交付',s.specialOrders+' 单 · '+s.specialPeople+' 人')
+  left+=pair('英灵 / 冷却剂',s.spirits+' / '+s.coolant)
+  left+=extra('基因与轮回',pair('剩余基因',genes.map((g,i)=>g+s.genes[i]).join(' '))+pair('轮回 / 可用祖灵点',s.lineage.cycles+' / '+s.lineage.points))
+  const awards=[['孵化百人',stats.born>=100],['百人部落',s.peak>=100],['救场萨满',stats.stopped>0],['通商达人',stats.orders>=10],['造神者',s.won]]
+  left+=extra('功绩 · '+awards.filter(([,v])=>v).length+' / '+awards.length,awards.map(([n,v])=>pair(n,v?'✓':'◇')).join(''))
   right=heading('部落统计','人力账簿')+pair('存活 / 容量上限',s.people.length+' / '+cap(s))
   right+='<div class="census"><i style="width:'+Math.min(100,s.people.length*100/cap(s))+'%"></i></div>'
   right+=pair('近 60 秒 · 出生 / 流失','+'+born+' / −'+departures)
-  right+=pair('人口趋势',net<0?'净流失 '+(-net)+' 人':net?'净增长 '+net+' 人':'持平')
+  right+=pair('历史最高存活',s.peak+' 人')+pair('累计孵化',stats.born+' 人')
   right+=pair('空闲 / 矿坑 / 兵营 / 祭坛',[0,1,2,4].map(j=>queue(s,j).length).join(' / '))
-  right+=pair('其中可调派成年体 / 老体',available(s).length+' / '+s.people.filter(old).length)
-  right+=pair('30 秒内变老',s.people.filter(p=>!old(p)&&p.mature-p.age<=30).length)+pair('30 秒内自然死亡',s.people.filter(p=>life(p)<=30).length)+pair('剩余基因',genes.map((g,i)=>g+s.genes[i]).join(' '))+'<h3>功绩</h3>'+[['孵化百人',stats.born>=100],['百人部落',s.peak>=100],['救场萨满',stats.stopped>0],['通商达人',stats.orders>=10],['造神者',s.won]].map(([n,v])=>(v?' ✓ ':' ◇ ')+n).join(' ')
+  right+=pair('可调派成年体 / 老体',available(s).length+' / '+s.people.filter(old).length)
+  right+=pair('30 秒内变老 / 老死',s.people.filter(p=>!old(p)&&p.mature-p.age<=30).length+' / '+s.people.filter(p=>life(p)<=30).length)
+  right+=extra('伤亡与暴走',pair('矿难 / 战死',stats.flat+' / '+stats.blast)+pair('荣耀献祭 / 自然老死',stats.offer+' / '+stats.shame)+
+   pair('暴走 / 成功镇压',stats.stampede+' / '+stats.stopped)+pair('暴走献祭',stats.panic)+pair('自杀 / 暴乱遇害',s.suicides+' / '+s.victims))
  }else if(pageId===3){
   left+=art(0,'考古笔记')+'<p>我误触废弃祭坛的萨满之书，成了这群哥布林的萨满。他们留给我 33 天，和一本还在书写的账。</p>'
   right=heading('最近五十条','部落日志')+s.log.map(t=>'<div class="pair">'+t+'</div>').join('')

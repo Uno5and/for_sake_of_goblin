@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import {skills,tactics,permits,godChance,tales,levelCaps,special,nextCampaign,reward,hatchTime,growth,populationFlow,heatTier,newGame,cap,queue,risk,act,tick,day,tasksFor,LIMIT,available,elders,old,portalPool,slots,recipes,missing,ending,income} from './sim.mjs'
 import {restore} from './save.mjs'
+import {battleGenes} from './sim.mjs'
 
 function fresh(){
  const s=newGame(()=>.15)
@@ -20,6 +21,16 @@ test('旧战役默认关闭自动补充，启用后存档保留各项设置',()=
  }
  act(state,'campTarget',1);act(state,'portalKeep',1)
  assert.deepEqual(restore(JSON.stringify(state)),state)
+})
+test('战斗收益预览和战死结算计入狂热、流派、研究和队首特性',()=>{
+ const s=fresh(),fighter=queue(s,2)[0]
+ assert.equal(battleGenes(s,0),1)
+ fighter.trait=1
+ s.tech[6]=true;s.path='war';s.heat=82;s.gate=true;s.battle=0
+ const gain=battleGenes(s,0,fighter),before=s.genes[1]
+ assert.equal(gain,5)
+ advance(s,.05,0)
+ assert.equal(s.genes[1]-before,gain)
 })
 test('新局一个战术一项技能，所有建筑逐段验证研究门槛',()=>{
  const s=fresh()

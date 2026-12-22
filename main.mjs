@@ -42,9 +42,9 @@ function fx(type,p){
  if(type==='blast')fly(2,'g1','sword')
  if(type==='export')fly(3,'g2','coinGene')
  if(type==='pray'||type==='sacrifice'&&old(p))fly(4,'g3','star')
- const lines={blast:'壮烈下班！',flat:'压成了工牌！',shame:'竟然寿终正寝！',sacrifice:old(p)?'无上荣耀！':'神拒绝签收',cut:'让我先死！',survive:'竟然活着回来了！',over:'自愿加班 ×3',birth:'成年体 +1',export:'已传送',dawn:'新委托 ×3'}
+ const lines={blast:'壮烈下班！',flat:'压成了工牌！',shame:'竟然寿终正寝！',sacrifice:old(p)?'无上荣耀！':'神拒绝签收',cut:'让我先死！',survive:'竟然活着回来了！',over:'自愿加班 ×3',dawn:'新委托 ×3'}
  if(type==='sacrifice'&&old(p))lines.sacrifice+=' 信仰 +'+offeringFaith(s,p)
- if(lines[type]&&type!=='export')floater(({blast:2,flat:1,cut:2,over:1,survive:2,birth:0,dawn:3})[type]??4,lines[type])
+ if(lines[type])floater(({blast:2,flat:1,cut:2,over:1,survive:2,dawn:3})[type]??4,lines[type])
  if(type==='failed'){notice('造神失败 · 研究保留，可重试');audio.play('lost')}
  if(type==='riot')audio.play('rush')
  if(type==='suicides'||type==='victims')audio.play('shame')
@@ -70,16 +70,22 @@ function layout(){
   m.hidden=y<55||y>innerHeight-62
  })
 }
-addEventListener('resize',()=>{resize();layout()})
+addEventListener('resize',()=>{
+ document.querySelectorAll('.float,.loot').forEach(el=>el.remove())
+ resize();layout()
+})
 function panel(){
  const el=$('panel')
  el.hidden=opened===-1
- if(el.hidden)return
+ if(el.hidden){last='';el.replaceChildren();return}
  const html=panelHTML(opened,s,tab)
  el.className=opened===6?'research':[2,3].includes(opened)?'left':''
  if(html===last)return
  const fragment=document.createElement('template')
  fragment.innerHTML=html
+ for(const fold of fragment.content.querySelectorAll('details')){
+  fold.open=!!el.querySelector('details[data-fold="'+fold.dataset.fold+'"][open]')
+ }
  const next=[...fragment.content.children],prev=[...el.children]
  if(prev.length!==next.length)el.replaceChildren(...next)
  else next.forEach((node,j)=>{if(node.outerHTML!==prev[j].outerHTML)prev[j].replaceWith(node)})
@@ -107,8 +113,8 @@ function hud(){
  let message=''
  const bored=s.people.filter(p=>!p.job&&p.idle>=idleWarning)
  if(s.rioter)message='暴乱 #'+s.rioter+' · '+Math.ceil(s.strike)+' 秒后袭击 · '+(s.gong?'派工制止':'敲锣 [E]')
- else if(s.rush)message=!s.gong?'暴走！快敲铜锣 [E]':s.coolant?'暴走！使用冷却剂 [R]':'暴走 · 铜锣冷却 '+Math.ceil(s.gong)+' 秒'
- else if(alerting(s))message=alert+' [Q/E]'
+ else if(s.rush)message=!s.gong?'暴走！快敲铜锣 [E]':s.coolant&&s.tech[skills.coolant]&&!s.frost?'暴走！使用冷却剂 [R]':'暴走 · 铜锣冷却 '+Math.ceil(s.gong)+' 秒'
+ else if(alerting(s))message=alert+(s.tech[skills.pie]?' [Q/E]':' [E]')
  else if(!s.people.length)message='底肥自救 · '+Math.ceil(8-s.rescue)+' 秒'
  else if(bored.length)message=bored.length+' 人无聊 · 派工或敲锣 [E]'
  else if(s.ritual)message='造神 '+s.odds+'% · 还需 '+Math.ceil(s.ritual)+' 秒'+(s.people.length<3?' · 不足 3 人，仪式暂停':'')
@@ -128,12 +134,12 @@ function hud(){
   $(id).classList.toggle('decline',n<0)
  }
  const path=paths.find(p=>p.id===s.path)
- set('hall',(path?.name||'选择流派')+' · 英灵 '+s.spirits+' ›')
+ set('hall',(path?.name||'流派')+' · 英灵 '+s.spirits)
  $('pie').hidden=!s.tech[skills.pie]
  $('coolant').hidden=!s.tech[skills.coolant]
  $('coolant').disabled=!s.coolant||s.frost>0
  set('coolant',s.frost?'冷却 '+Math.ceil(s.frost)+'s':'冷却剂 ×'+s.coolant)
- set('journal','✦  '+s.log[0])
+ $('journal').title=s.log[0]||'部落日志'
  for(const k of ['pie','gong'])$(k).disabled=s[k]>0
  const counts=['Lv.'+s.level+' · '+hatch,Math.min(slots(s),miners.length)+'/'+slots(s)+(miners.length>slots(s)?' 排'+(miners.length-slots(s)):''),'待战 '+queue(s,2).length,s.tasks.filter(t=>!t.done).length+' 单','老体 '+elders(s).length]
  const mission=special(s)
@@ -275,11 +281,13 @@ function loop(t){
  const running=!paused&&!document.hidden&&page===null&&!ending(s)
  const dt=running?Math.max(0,Math.min(.25,(t-prev)/1000))*(urgent()?1:speed):0
  prev=t;acc+=dt
+ const born=s.stats.born
  while(acc>=.05&&page===null){
   acc-=.05
   tick(s,.05,fx)
   if(urgent()&&speed!==1)break
  }
+ if(s.stats.born>born)floater(0,'成年体 +'+(s.stats.born-born))
  syncSpeed()
  audio.update(s,opened,page,paused)
  if(s.stats.mined>=lastIncome+5){
